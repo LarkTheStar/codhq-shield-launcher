@@ -4,5 +4,6 @@
 #define LAUNCHER_VERSION "1.1.4"
 
 // Our own build's version, what the launcher reports and the setup utility compares against
-// the release manifest. Tags are v<upstream>-codhq.<n>, so 1.1.4-codhq.1 is the first of ours.
-#define CODHQ_VERSION "1.1.4-codhq.1"
+// the release manifest. Tags are v<upstream>-codhq.<n>, so 1.1.4-codhq.1 is the first of ours
+// and 1.1.4-codhq.2 the build that first reports its tag with the leading "v".
+#define CODHQ_VERSION "1.1.4-codhq.2"
