@@ -32,7 +32,7 @@ All 27 CB commits are in by construction. The ones that matter to users:
 | 5 | Language done properly: picker, installed-locale read, LPC restore, mirrors `Locales.bo4` | **Done** (picker and `.build.info` inherited, LPC restore is ours) | `launcher_actions.cpp` (`game_language`, `installed_game_languages`, repair), `app.js` |
 | 6 | Mods + library: ZIP install, enable/disable, delete, per-mod errors | **Done** | `launcher_funcs/zip_archive.cpp` (new in-process reader: central directory, stored and deflate, CRC, refuses `..`, absolute paths, zip bombs and truncated archives) and `launcher_funcs/mods.cpp` (staging folder, one wrapper folder normalised, `mods.json`, enable/disable by moving between `project-bo4/mods` and `project-bo4/mods-disabled`, remove); `--mods-list/--mods-install/--mods-toggle/--mods-remove`, `mods.log`, `mods`/`modInstall`/`modToggle`/`modRemove` messages, library panel in `ui/app.js` |
 | 7 | Diagnostics + polish: log viewer with copy, single instance, DPI, aria/keyboard, version reported | **Partly done** | version reported machine-readably: `--version` prints `codhq 1.1.4-codhq.1`, and the same string is in `init.version` and the first line of `content-sync.log`; DPI and aria/keyboard exist upstream; the log viewer and single instance are not written yet |
-| 8 | Updating: weekly upstream sync PR, installer-owned binary update | **Done (pending our first published release asset)** | self-swap disabled in `content_update.cpp`; `install.ps1` reads `launcher-manifest.json` (version, exe, SHA-256, minimum, notes) and compares it with `Shield_Launcher.exe --version`, installs through the normal Auto-update/Update path with a `.previous` backup and rollback, enforces the minimum, and keeps `download > 0` from `--check` working; `.github/workflows/sync-upstream.yml` is the sync; `.github/workflows/release.yml` builds a `v*-codhq.*` tag (refusing one that disagrees with `CODHQ_VERSION`) and attaches the exe and `launcher-manifest.json` from `tools/make-launcher-manifest.ps1`; the manifest URL only resolves once the release is published |
+| 8 | Updating: weekly upstream sync PR, installer-owned binary update | **Done** | self-swap disabled in `content_update.cpp`; `install.ps1` reads `launcher-manifest.json` (version, exe, SHA-256, minimum, notes) and compares it with `Shield_Launcher.exe --version`, installs through the normal Auto-update/Update path with a `.previous` backup and rollback, enforces the minimum, and keeps `download > 0` from `--check` working; `.github/workflows/sync-upstream.yml` is the sync; `.github/workflows/release.yml` builds a `v*-codhq.*` tag (refusing one that disagrees with `CODHQ_VERSION`) and attaches the exe and `launcher-manifest.json` from `tools/make-launcher-manifest.ps1`; published as `v1.1.4-codhq.1` on 2026-11-29, so the manifest URL now resolves |
 
 ## Deferred, with reasons
 
@@ -74,6 +74,11 @@ All 27 CB commits are in by construction. The ones that matter to users:
   default) - 17/17 checks.
 - `install.ps1`: pure ASCII, no BOM, parses under PowerShell 5.1; full suite 258/258 and the BO4
   panel harness 12/12 after these changes.
+- The published release `v1.1.4-codhq.1` (run 46292305676) was checked with the real installer
+  functions: the manifest resolves unauthenticated at `releases/latest/download`, its `sha256`
+  matches the asset, the exe reports `1.1.4-codhq.1`, an up-to-date install is offered nothing, and
+  an older planted launcher is offered the release and replaced through `Install-ShieldLauncherBinary`
+  (`.previous` kept, hash and version verified).
 - Not verified: a real Play session, WebView2 inside the built exe (the page was checked in a
   browser preview host, not inside the exe's window), and any network content sync (no BO4 or
   Battle.net on this machine).
