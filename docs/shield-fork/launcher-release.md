@@ -2,7 +2,9 @@
 
 The launcher cannot update itself in this fork: `content_update.cpp` leaves its self-swap off, so
 `install.ps1` owns the binary. It reads one JSON document and compares it with the version the
-installed exe prints (`Shield_Launcher.exe --version` -> `codhq <version>`).
+installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
+`codhq v1.1.4-codhq.1`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
+and `init.version` in the page.
 
 ## The manifest
 
@@ -66,15 +68,45 @@ newer launcher, because a version below the minimum is installed even with Auto-
 ## Building the asset by hand
 
 ```powershell
-tools/premake5 vs2022
-msbuild build/Shield_launcher.sln /p:Configuration=Release /p:Platform=x64
+tools/build-launcher.ps1 -Configuration Release -Platform x64   # premake + MSBuild, then checks both exes
+tools/smoke-launcher.ps1                                        # runs the exe: product name and "codhq v<version>"
 tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.1 -Repository LarkTheStar/codhq-shield-launcher
 ```
 
-That writes `launcher-manifest.json` (gitignored) beside the checkout's exe. Attach both files to the
+`build-launcher.ps1` picks the premake action from the installed MSVC: VS 2026's v145 tools get
+`vs2026` (which also writes `build/Shield_launcher.slnx`), anything older gets `vs2022`. Forcing
+`vs2026` on a machine with only v143 fails with `MSB8020: The build tools for v145 ... cannot be found`.
+
+That writes `launcher-manifest.json` (gitignored) beside the checkout's exe.
+
+A Release build also copies both exes into the tracked tree the installer's package step ships
+(`project-bo4/Latest-Release-Files/project-bo4/launcher/Shield_Launcher.exe` and
+`project-bo4/Latest-Release-Files/Launch Project BO4.exe`). **Those copies are the fork's intended
+build output and are meant to be committed with the build**, so `git status` shows them modified
+after every Release build. `tools/smoke-launcher.ps1` fails when a tracked copy is not byte-identical
+to `build/bin/x64/Release/`, so a stale one cannot be committed unnoticed. Attach both files to the
 release tagged `v1.1.4-codhq.1`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
 the installer compares the exe's report with the manifest, so their drifting apart shows up as a
 repeated update prompt.
+
+## Syncing with upstream (NotNierPea)
+
+`.github/workflows/sync-upstream.yml` runs weekly (Mondays 05:00 UTC) and on demand. It calls
+`tools/sync-upstream.ps1`, which:
+
+1. adds/fetches the `upstream` remote (`https://github.com/NotNierPea/shield-launcher.git`) and stops
+   when `upstream/main` is already contained;
+2. creates `sync/upstream-<yyyyMMdd>` and merges `upstream/main` into it;
+3. keeps this fork's page on any upstream change to `source/launcher/ui/index.html`, `style.css` or
+   `app.js` -- a textual conflict is resolved with our side and a clean auto-merge of those files is
+   reverted to our side (upstream's new text is then ported by hand);
+4. refuses anything else that conflicts, listing the files and deleting the branch, so a native
+   upstream change is reviewed instead of dropped;
+5. builds Release x64 with `tools/build-launcher.ps1` and runs `tools/smoke-launcher.ps1`.
+
+The workflow then pushes the branch, creates or updates the `upstream-sync` label, opens the PR and
+enables auto-merge (`gh pr merge --auto --squash`), so it lands only when the branch's checks are
+green. Running the script by hand does the same merge, build and smoke test on the sync branch.
 
 ## What an update does
 

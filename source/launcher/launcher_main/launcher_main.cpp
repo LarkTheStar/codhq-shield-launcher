@@ -403,7 +403,7 @@ namespace {
     int run_headless(bool sync, bool verify) {
         std::ofstream log(launcher::launcher_dir() / "content-sync.log", std::ios::trunc);
         // first line, so the setup utility can read the binary's version without a manifest or a window
-        log << "launcher " << content::codhq_version() << "\n";
+        log << "launcher v" << content::codhq_version() << "\n";
         std::atomic<bool> cancel{ false };
         std::string last_phase;
         content::progress_fn progress = [&](const content::progress_info& info) {
@@ -1190,9 +1190,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         return code;
     }
 
-    // --version: one machine-readable line for the setup utility, no window and no log
+    // --version: one machine-readable line for the setup utility, no window and no log. The token
+    // is the release tag without its leading slash, so "codhq v1.1.4-codhq.1" names this build
+    // exactly the way the release does.
     if (command_line.find(L"--version") != std::wstring::npos) {
-        const std::string line = "codhq " + content::codhq_version() + "\n";
+        const std::string line = "codhq v" + content::codhq_version() + "\n";
         HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
         DWORD written = 0;
         if (out && out != INVALID_HANDLE_VALUE)
