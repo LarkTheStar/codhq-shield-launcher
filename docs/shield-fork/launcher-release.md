@@ -25,10 +25,14 @@ installed exe prints (`Shield_Launcher.exe --version` -> `codhq <version>`).
 | `minimum` | the oldest build this setup utility accepts; below it the utility insists on the update |
 | `notes` | optional; the update prompt does not show it yet, and any other field is ignored |
 
-Versions compare number by number (`Compare-ClientVersion` in `install.ps1`): `1.1.4-codhq.1` is
-above the plain `1.1.4` the setup utility installs, so a normal install is offered ours as an
-update, and below CB's `1.1.4-cb.26`, so a PC still running CB's launcher only moves to ours with a
-`-codhq.<n>` above 26 or a reinstall. The number is what the installer compares.
+Versions compare by upstream base first, then by whose build it is, then by the counter
+(`Compare-ClientVersion` in `install.ps1`): `1.1.4-codhq.1` is above CB's `1.1.4-cb.26` and above
+the plain `1.1.4` the setup utility installs, so a PC still running CB's launcher — and a normal
+install — is offered ours as an update. A newer upstream base (`1.1.5`) always outranks ours, so
+nothing is downgraded, and an equal reading is no update at all, so it cannot flap. New tags
+continue the counter above CB's on the same upstream (the next one on 1.1.4 is `v1.1.4-codhq.27`),
+which also keeps an older utility that compares numbers only in step; `v1.1.4-codhq.1` stays as
+published.
 
 Where the installer looks, in order:
 
