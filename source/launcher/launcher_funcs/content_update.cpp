@@ -975,6 +975,10 @@ namespace content {
         return version_marker + sizeof("SHIELD_LAUNCHER_VERSION=") - 1;
     }
 
+    std::string codhq_version() {
+        return CODHQ_VERSION;
+    }
+
     int compare_versions(const std::string& a, const std::string& b) {
         auto numbers = [](const std::string& text) {
             std::vector<uint64_t> result;
@@ -1033,7 +1037,10 @@ namespace content {
         }
 
         bool parsed = parse_manifest(text, location, result.data, result.error);
-        result.launcher_update = result.data.launcher_file && compare_versions(result.data.launcher_version, launcher_version()) > 0;
+        // CodHQ: the setup utility owns launcher updates and compares the installed exe with our own
+        // release, so a content manifest must never swap this exe for another build. Content below
+        // (client dll, support mod, Target Range) still updates from it.
+        result.launcher_update = false;
         if (!parsed)
             return result;
 

@@ -1,0 +1,83 @@
+# Publishes a CodHQ Shield Launcher release from a tag the maintainer pushed.
+#
+# Push a tag that matches CODHQ_VERSION (source/launcher/version.hpp), for example
+# v1.1.4-codhq.1. The version check fails the run before anything is built when the tag and
+# CODHQ_VERSION disagree, so a mistyped tag publishes nothing. It never creates a tag; the release
+# is made for the tag that was pushed, and it carries the two files install.ps1 reads:
+# Shield_Launcher.exe and launcher-manifest.json.
+name: Release launcher
+
+on:
+  push:
+    tags:
+      - "v*-codhq.*"
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Release ${{ github.ref_name }}
+    runs-on: windows-2025-vs2026
+    steps:
+      - name: Set Git to use LF line endings
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
+      - name: Check out files
+        uses: actions/checkout@v4.2.0
+        with:
+          submodules: true
+          fetch-depth: 0
+          lfs: false
+
+      - name: Check the tag matches the launcher's version
+        shell: pwsh
+        run: |
+          $header = Get-Content -LiteralPath source/launcher/version.hpp -Raw
+          if ($header -notmatch 'CODHQ_VERSION\s+"([^"]+)"') { throw 'source/launcher/version.hpp has no CODHQ_VERSION.' }
+          $version = $Matches[1]
+          $tag = "${{ github.ref_name }}"
+          if ($tag -ne "v$version") { throw "The tag $tag does not match CODHQ_VERSION $version, so nothing was built. Tag v$version, or update version.hpp first." }
+          Write-Host "Tag $tag matches CODHQ_VERSION $version."
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate project files
+        run: ./generate.bat
+
+      - name: Restore NuGet packages
+        run: msbuild /t:restore /p:RestorePackagesConfig=true build/Shield_launcher.slnx
+
+      - name: Set up problem matching
+        uses: ammaraskar/msvc-problem-matcher@master
+
+      - name: Build Release x64
+        run: msbuild /m /v:minimal /p:Configuration=Release /p:Platform=x64 build/Shield_launcher.slnx
+
+      - name: Write launcher-manifest.json
+        # The oldest build the setup utility accepts is the repository variable below. It is handed
+        # over in the environment, never as a "-Minimum" argument, so an unset variable cannot become
+        # an empty argument; the script then falls back to 1.1.4, the same value install.ps1 uses.
+        shell: pwsh
+        env:
+          CODHQ_LAUNCHER_MINIMUM: ${{ vars.CODHQ_LAUNCHER_MINIMUM }}
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File tools/make-launcher-manifest.ps1 -Tag "${{ github.ref_name }}" -Repository "${{ github.repository }}"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Attach the launcher and its manifest
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $manifest = Get-Content -LiteralPath launcher-manifest.json -Raw | ConvertFrom-Json
+          gh release create $tag 'build/bin/x64/Release/Shield_Launcher.exe' 'launcher-manifest.json' --verify-tag --latest --repo "${{ github.repository }}" --title "CodHQ Shield Launcher $($manifest.version)" --notes "Built from ${{ github.sha }} on tag $tag."
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

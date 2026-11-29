@@ -1,18 +1,20 @@
+/* CodHQ palette: the warm black, off-white text and single orange accent the CodHQ
+   pages use, so this launcher reads as part of the setup utility it ships with. */
 :root {
   color-scheme: dark;
-  --bg: #0d0f12;
-  --panel: rgba(14, 18, 26, 0.66);
-  --panel-solid: #12161e;
-  --line: rgba(130, 170, 255, 0.14);
-  --line-strong: rgba(130, 170, 255, 0.28);
-  --text: #e9eef6;
-  --muted: #8d99ab;
-  --accent: #2f7bff;
-  --accent-2: #19c3ff;
+  --bg: #090807;
+  --panel: rgba(22, 18, 15, 0.72);
+  --panel-solid: #14110f;
+  --line: rgba(249, 115, 22, 0.16);
+  --line-strong: rgba(249, 115, 22, 0.34);
+  --text: #f7f4f1;
+  --muted: #a89e95;
+  --accent: #f97316;
+  --accent-2: #ff9a3c;
   --danger: #e5484d;
   --radius: 12px;
-  --display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --body: "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  --display: "Segoe UI Black", "Segoe UI Bold", "Segoe UI", sans-serif;
+  --body: "Segoe UI", "Segoe UI Symbol", Tahoma, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -66,7 +68,7 @@ svg {
 }
 
 .glow {
-  background: radial-gradient(420px 320px at 72% 42%, rgba(47, 123, 255, 0.22), transparent 70%);
+  background: radial-gradient(420px 320px at 72% 42%, rgba(249, 115, 22, 0.22), transparent 70%);
   animation: pulse 6s ease-in-out infinite alternate;
 }
 
@@ -228,26 +230,41 @@ svg {
 }
 
 
+/* the CodHQ wordmark, white, with the game's name in the accent, as the boiii page does */
 h1 {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
   margin: 0;
   font-family: var(--display);
-  font-size: 68px;
-  font-weight: 700;
-  font-stretch: condensed;
-  line-height: 0.95;
+  font-size: 58px;
+  font-weight: 900;
+  line-height: 0.98;
   letter-spacing: 0.01em;
-  text-transform: uppercase;
-  background: linear-gradient(180deg, #ffffff 30%, #9cc2ff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  text-shadow: 0 0 40px rgba(47, 123, 255, 0.25);
+  text-transform: none;
+  color: #fff;
+  animation: titleGlow 4s ease-in-out infinite;
+}
+
+h1 .title-orange {
+  color: var(--accent);
+}
+
+@keyframes titleGlow {
+  0%, 100% { text-shadow: 0 0 22px rgba(249, 115, 22, 0.18); }
+  50% { text-shadow: 0 0 34px rgba(249, 115, 22, 0.42); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  h1 { animation: none; }
 }
 
 .tagline {
-  margin: 12px 0 18px;
-  color: var(--muted);
-  font-size: 15px;
+  max-width: 440px;
+  margin: 14px 0 18px;
+  color: rgba(244, 240, 235, 0.72);
+  font-size: 13.5px;
+  line-height: 1.65;
 }
 
 .chips {
@@ -366,7 +383,7 @@ input[type="range"]::-webkit-slider-thumb {
   border: 2px solid #fff;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 10px rgba(47, 123, 255, 0.7);
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.7);
   appearance: none;
 }
 
@@ -485,14 +502,14 @@ input[type="range"]::-webkit-slider-thumb {
   overflow: hidden;
   border: 0;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--accent) 0%, #1b9bff 60%, var(--accent-2) 100%);
+  background: linear-gradient(135deg, #f97316 0%, #ea580c 60%, #f97316 100%);
   color: #fff;
   font-family: var(--display);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow: 0 10px 30px rgba(47, 123, 255, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 0 10px 30px rgba(249, 115, 22, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   transition: transform 0.15s, box-shadow 0.15s;
 }
 
@@ -507,7 +524,7 @@ input[type="range"]::-webkit-slider-thumb {
 
 .btn-primary:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 14px 36px rgba(47, 123, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 0 14px 36px rgba(249, 115, 22, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .btn-primary:hover:not(:disabled)::before {
@@ -540,12 +557,12 @@ input[type="range"]::-webkit-slider-thumb {
   position: absolute;
   inset: 0;
   width: 0;
-  background: linear-gradient(90deg, var(--accent-2), #7fe0ff);
+  background: linear-gradient(90deg, #ffb066, var(--accent-2));
   transition: width 0.1s linear;
 }
 
 .launching .btn-primary {
-  background: #18324f;
+  background: #3a2210;
   box-shadow: none;
   cursor: progress;
 }
@@ -688,7 +705,7 @@ input {
 
 .field:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(47, 123, 255, 0.25);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.25);
 }
 
 .field:invalid {
@@ -916,7 +933,7 @@ body.opening .dock {
   to {
     opacity: 0;
     transform: scale(1.35);
-    filter: drop-shadow(0 0 24px rgba(47, 123, 255, 0.8));
+    filter: drop-shadow(0 0 24px rgba(249, 115, 22, 0.8));
   }
 }
 
@@ -1111,6 +1128,64 @@ body.opening .dock {
   border-radius: inherit;
   background: linear-gradient(90deg, var(--accent), var(--accent-2));
   transition: width 0.2s;
+}
+
+/* mods: one row per installed mod, its controls on the right */
+.mod-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.mod-row + .mod-row {
+  margin-top: 8px;
+}
+
+.mod-row.off {
+  opacity: 0.62;
+}
+
+.mod-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mod-name {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mod-text small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.mod-text .mod-error {
+  color: var(--danger);
+}
+
+.mod-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.btn-ghost.small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+/* the repair report is a list of steps, one per line */
+.files-summary {
+  white-space: pre-line;
 }
 
 .files-progress-text {

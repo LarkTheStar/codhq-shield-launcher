@@ -7,7 +7,7 @@ namespace fs = std::filesystem;
 
 namespace cli {
     namespace {
-        constexpr const wchar_t* title = L"Project-BO4";
+        constexpr const wchar_t* title = L"CodHQ Shield Launcher";
 
         // warnings past this many are only counted, the rest are in the log
         constexpr size_t shown_warnings = 5;

@@ -515,6 +515,115 @@ namespace launcher {
         }
     }
 
+    std::vector<repair_step> repair_game_files() {
+        std::vector<repair_step> steps;
+
+        const fs::path game = game_dir();
+        if (game.empty()) {
+            steps.push_back({ "Game folder", "BlackOps4.exe was not found, put the launcher in the game folder (project-bo4/launcher).", false });
+            return steps;
+        }
+        steps.push_back({ "Game folder", display_path(game), true });
+
+        // #59: "Import ... not found" comes from a proxy dll an older install left in the game root
+        for (const wchar_t* name : { L"d3d11.dll", L"powerprof.dll" }) {
+            const fs::path path = game / name;
+            const std::string file = wide_to_utf8(name);
+            std::error_code error;
+            if (!fs::exists(path, error)) {
+                steps.push_back({ "Old " + file, "Not in the game folder, nothing to remove.", true });
+                continue;
+            }
+
+            fs::remove(path, error);
+            if (error)
+                steps.push_back({ "Old " + file, "Could not be removed, close the game and try again: " + describe_error(error), false });
+            else
+                steps.push_back({ "Old " + file, "Removed. A leftover proxy dll in the game folder makes the client fail with \"Import ... not found!\".", true });
+        }
+
+        // a launch that never finished leaves this behind and the next start shows a black screen
+        {
+            const fs::path marker = game / "BlackOps4.start";
+            std::error_code error;
+            if (fs::exists(marker, error)) {
+                fs::remove(marker, error);
+                steps.push_back(error
+                    ? repair_step{ "Leftover BlackOps4.start", "Could not be removed: " + describe_error(error), false }
+                    : repair_step{ "Leftover BlackOps4.start", "Removed. A launch that did not finish leaves it behind and the game stops at a black screen.", true });
+            }
+            else {
+                steps.push_back({ "Leftover BlackOps4.start", "Not in the game folder, nothing to remove.", true });
+            }
+        }
+
+        // #51: battle.net can wipe the LPC folder, then the menus and every language's text break
+        {
+            const fs::path source = game / "project-bo4" / "launcher" / "LPC";
+            if (!fs::exists(source)) {
+                steps.push_back({ "LPC files", "The launcher's LPC folder is missing: " + display_path(source), false });
+            }
+            else {
+                size_t files = 0;
+                try {
+                    for (const auto& entry : fs::recursive_directory_iterator(source, fs::directory_options::skip_permission_denied)) {
+                        std::error_code error;
+                        if (entry.is_regular_file(error))
+                            ++files;
+                    }
+                }
+                catch (const std::exception&) {
+                }
+
+                const auto failures = utils::syncDirectory(source, game / "LPC");
+                if (failures.empty())
+                    steps.push_back({ "LPC files", "Restored all " + std::to_string(files) + " LPC files in the game folder.", true });
+                else
+                    steps.push_back({ "LPC files", std::to_string(failures.size()) + " file(s) could not be copied: " + display_path(failures.front().path) + ", " + describe_error(failures.front().error), false });
+            }
+        }
+
+        // the dll the game loads instead of the battle.net one
+        {
+            std::error_code error;
+            const auto result = DllLoading::copyClientDll(game, error);
+            steps.push_back(result == DllLoading::Result::Success
+                ? repair_step{ "Client dll", "Copied XInput9_1_0.dll into the game folder.", true }
+                : repair_step{ "Client dll", extraction_error(result, error), false });
+        }
+
+        // two zone files with the same name give ui errors
+        {
+            const fs::path support = game / "zone" / "support.ff";
+            std::error_code error;
+            if (!fs::exists(support, error)) {
+                steps.push_back({ "Old support.ff", "Not in the game folder, nothing to remove.", true });
+            }
+            else {
+                fs::remove(support, error);
+                steps.push_back(error
+                    ? repair_step{ "Old support.ff", "Could not be removed: " + describe_error(error), false }
+                    : repair_step{ "Old support.ff", "Removed. Two support zone files in one folder cause ui errors.", true });
+            }
+        }
+
+        // without it the client falls back to 127.0.0.1 and shows no server
+        {
+            const fs::path config = client_config_path();
+            if (fs::exists(config)) {
+                steps.push_back({ "project-bo4.json", display_path(config), true });
+            }
+            else {
+                const std::error_code error = JsonUtils::createDefaultJson(config);
+                steps.push_back(error
+                    ? repair_step{ "project-bo4.json", "Could not be created: " + describe_error(error), false }
+                    : repair_step{ "project-bo4.json", "Created with the default server, the file was missing.", true });
+            }
+        }
+
+        return steps;
+    }
+
     void play(play_mode mode, std::function<void(int, const char*)> progress,
         std::function<bool(const std::vector<std::string>&)> confirm_warnings, std::function<void(bool, std::string)> done) {
         bool vanilla = mode == play_mode::vanilla;

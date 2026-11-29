@@ -41,7 +41,8 @@
 #include <VersionHelpers.h>
 #include <Psapi.h>
 #include <urlmon.h>
-#include <atlbase.h>
+// CodHQ: no ATL dependency. Nothing in the launcher uses CComPtr/CComBSTR/ATL strings,
+// so the include only forced the "C++ ATL" component on anyone building the source.
 #include <iphlpapi.h>
 #include <wincrypt.h>
 #include <set>

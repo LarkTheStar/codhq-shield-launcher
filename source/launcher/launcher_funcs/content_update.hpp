@@ -84,6 +84,9 @@ namespace content
 
     std::string launcher_version();
 
+    // our own build's version (CODHQ_VERSION), written to content-sync.log and printed by --version
+    std::string codhq_version();
+
     // 1.2.10 > 1.2.9, missing parts count as 0
     int compare_versions(const std::string& a, const std::string& b);
 
