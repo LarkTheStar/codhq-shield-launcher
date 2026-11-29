@@ -3,7 +3,7 @@
 The launcher cannot update itself in this fork: `content_update.cpp` leaves its self-swap off, so
 `install.ps1` owns the binary. It reads one JSON document and compares it with the version the
 installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
-`codhq v1.1.4-codhq.1`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
+`codhq v1.1.4-codhq.2`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
 and `init.version` in the page.
 
 ## The manifest
@@ -28,7 +28,7 @@ and `init.version` in the page.
 | `notes` | optional; the update prompt does not show it yet, and any other field is ignored |
 
 Versions compare by upstream base first, then by whose build it is, then by the counter
-(`Compare-ClientVersion` in `install.ps1`): `1.1.4-codhq.1` is above CB's `1.1.4-cb.26` and above
+(`Compare-ClientVersion` in `install.ps1`): `1.1.4-codhq.2` is above CB's `1.1.4-cb.26` and above
 the plain `1.1.4` the setup utility installs, so a PC still running CB's launcher — and a normal
 install — is offered ours as an update. A newer upstream base (`1.1.5`) always outranks ours, so
 nothing is downgraded, and an equal reading is no update at all, so it cannot flap. New tags
