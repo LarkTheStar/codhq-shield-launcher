@@ -1,0 +1,79 @@
+# Keeps this fork on NotNierPea (canonical upstream): weekly or on demand, it merges
+# upstream/main into a branch, builds Release x64, and only then opens a PR labelled
+# upstream-sync. Conflicts in the page keep ours; everything native merges normally.
+#
+# Draft: it has not run on GitHub yet. Enable it once the fork repository exists, and turn on
+# "auto-merge" for the repository if you want the PR to merge itself when the build is green.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "0 5 * * 1" # Mondays 05:00 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    runs-on: windows-2025-vs2026
+    steps:
+      - name: Check out this fork
+        uses: actions/checkout@v4.2.0
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Fetch NotNierPea
+        shell: pwsh
+        run: |
+          git config user.name "CodHQ sync"
+          git config user.email "sync@codhq.invalid"
+          git remote add upstream https://github.com/NotNierPea/shield-launcher.git
+          git fetch upstream main --tags
+          $behind = git rev-list --count HEAD..upstream/main
+          "behind=$behind" >> $env:GITHUB_OUTPUT
+          if ($behind -eq 0) { Write-Host "Already on upstream/main."; exit 0 }
+          git switch -c "sync/upstream-$(Get-Date -Format yyyyMMdd)" 
+          # the page is ours: on a conflict keep this side, the native side still merges
+          git merge upstream/main --no-edit -X ours
+        id: merge
+
+      - name: Add msbuild to PATH
+        if: steps.merge.outputs.behind != '0'
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Generate project files
+        if: steps.merge.outputs.behind != '0'
+        run: ./generate.bat
+
+      - name: Restore NuGet packages
+        if: steps.merge.outputs.behind != '0'
+        shell: pwsh
+        run: msbuild /t:restore /p:RestorePackagesConfig=true build/Shield_launcher.slnx
+
+      - name: Build Release x64 (the gate)
+        if: steps.merge.outputs.behind != '0'
+        shell: pwsh
+        run: msbuild /m /v:minimal /p:Configuration=Release /p:Platform=x64 build/Shield_launcher.slnx
+
+      - name: Package (the smoke test the installer uses)
+        if: steps.merge.outputs.behind != '0'
+        shell: pwsh
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File tools/package.ps1 -Configuration Release -ZipPath project-bo4-launcher.zip
+
+      - name: Open the PR
+        if: steps.merge.outputs.behind != '0'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $branch = git rev-parse --abbrev-ref HEAD
+          git push --force-with-lease origin $branch
+          $body = "Automatic merge of NotNierPea/shield-launcher main. The page (ui/index.html, ui/style.css, ui/app.js) keeps this fork's version; new upstream text has to be ported by hand. Build and package passed on this branch."
+          gh pr create --base main --head $branch --title "Sync upstream ($branch)" --body $body --label upstream-sync

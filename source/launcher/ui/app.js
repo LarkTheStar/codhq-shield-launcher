@@ -487,12 +487,101 @@ $("files-download").addEventListener("click", () => {
   send({ action: "contentDownload" });
   renderContent();
 });
+$("files-repair").addEventListener("click", () => {
+  const button = $("files-repair");
+  button.disabled = true;
+  button.textContent = "Repairing…";
+  $("files-summary").textContent = "Checking the game folder…";
+  send({ action: "repair" });
+});
 $("files-cancel").addEventListener("click", () => send({ action: "contentCancel" }));
 $("files-verify").addEventListener("click", () => {
   contentTask = "check";
   contentProgress = null;
   send({ action: "contentCheck", verify: !!content && content.ok });
   renderContent();
+});
+
+/* mods: the library the launcher keeps in project-bo4/mods */
+
+let modsView = { mods: [], dir: '', error: '', pending: '' };
+
+function renderMods() {
+  const body = $("mods-body");
+  body.textContent = "";
+  $("mods-dir").textContent = modsView.dir || "";
+
+  const list = modsView.mods;
+  const enabled = list.filter((mod) => mod.enabled).length;
+  const summary = $("mods-summary");
+  summary.textContent = modsView.error
+    ? modsView.error
+    : list.length === 0
+      ? "No mods installed yet. Install one from a .zip, or drop a folder into the mods folder."
+      : list.length + (list.length === 1 ? " mod, " : " mods, ") + enabled + " enabled. A disabled mod stays installed but is not loaded.";
+
+  list.forEach((mod) => {
+    const row = document.createElement("div");
+    row.className = "mod-row" + (mod.enabled ? "" : " off");
+
+    const text = document.createElement("div");
+    text.className = "mod-text";
+    const name = document.createElement("span");
+    name.className = "mod-name";
+    name.textContent = mod.name || mod.id;
+    name.title = mod.id;
+    const meta = document.createElement("small");
+    const bits = [mod.files + (mod.files === 1 ? " file" : " files"), formatSize(mod.size)];
+    if (mod.source) bits.push("from " + mod.source);
+    if (mod.installedAt) bits.push(mod.installedAt.replace("T", " "));
+    meta.textContent = bits.join(" · ");
+    text.append(name, meta);
+    if (modsView.pending === mod.id) {
+      const pending = document.createElement("small");
+      pending.className = "mod-error";
+      pending.textContent = "Working…";
+      text.append(pending);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "mod-actions";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn-ghost small";
+    toggle.textContent = mod.enabled ? "Disable" : "Enable";
+    toggle.addEventListener("click", () => {
+      modsView.pending = mod.id;
+      renderMods();
+      send({ action: "modToggle", id: mod.id });
+    });
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "btn-ghost small danger";
+    remove.textContent = "Remove";
+    remove.addEventListener("click", () => {
+      modsView.pending = mod.id;
+      renderMods();
+      send({ action: "modRemove", id: mod.id });
+    });
+    actions.append(toggle, remove);
+
+    row.append(text, actions);
+    body.append(row);
+  });
+}
+
+$("open-mods").addEventListener("click", () => {
+  modsView = { mods: [], dir: "", error: "", pending: "" };
+  $("mods-summary").textContent = "Loading…";
+  $("mods-body").textContent = "";
+  openDialog("mods-dialog");
+  send({ action: "mods" });
+});
+
+$("mods-install").addEventListener("click", () => {
+  $("mods-install").disabled = true;
+  $("mods-install").textContent = "Choosing…";
+  send({ action: "modInstall" });
 });
 
 /* messages from the launcher */
@@ -575,6 +664,30 @@ function onHostMessage(message) {
       else toast("Game files installed.");
       renderContent();
       break;
+    case "mods": {
+      modsView.mods = message.mods || [];
+      modsView.dir = message.dir || "";
+      modsView.error = message.ok ? "" : message.error || "That didn't work.";
+      modsView.pending = "";
+      $("mods-install").disabled = false;
+      $("mods-install").textContent = "Install from .zip";
+      renderMods();
+
+      if (!message.ok) toast(modsView.error, true);
+      else if (message.action === "install") toast("Mod installed.");
+      else if (message.action === "toggle") toast("Mod switched.");
+      else if (message.action === "remove") toast("Mod removed.");
+      break;
+    }
+    case "repairDone": {
+      // one line per step, the failed ones marked so the reasons can be read
+      $("files-summary").textContent = message.steps.map((step) => (step.ok ? "" : "! ") + step.title + ": " + step.detail).join("\n");
+      $("files-repair").disabled = false;
+      $("files-repair").textContent = "Repair";
+      const failed = message.steps.filter((step) => !step.ok);
+      toast(failed.length ? failed.length + " repair step(s) failed, the list says why." : "Repair finished.", failed.length > 0);
+      break;
+    }
     case "error":
       if ($("update-now").disabled) resetUpdateDialog();
       toast(message.message, true);
@@ -586,6 +699,10 @@ function onHostMessage(message) {
 const preview = {
   name: "Unknown Soldier",
   config: { demonware: { ipv4: "78.157.42.107" }, identity: { name: "Unknown Soldier" } },
+  mods: [
+    { id: "T8ShieldSupport", name: "Shield Support (dev)", enabled: true, files: 358, size: 8412311, source: "T8ShieldSupport.zip", installedAt: "2026-11-20T18:04:00" },
+    { id: "ZombiesTweaks", name: "ZombiesTweaks", enabled: false, files: 4, size: 51200, source: "ZombiesTweaks.zip", installedAt: "2026-11-25T09:12:00" },
+  ],
 };
 
 function previewEntries(object, path = [], out = []) {
@@ -695,6 +812,34 @@ function previewHost(message) {
       clearInterval(preview.timer);
       reply({ type: "contentDone", task: "download", ok: false, error: "", cancelled: true });
       previewContent(false);
+      break;
+    case "mods":
+      reply({ type: "mods", action: "list", ok: true, error: "", dir: "C:\\Games\\Black Ops 4\\project-bo4\\mods", mods: preview.mods });
+      break;
+    case "modToggle": {
+      const mod = preview.mods.find((item) => item.id === message.id);
+      if (mod) mod.enabled = !mod.enabled;
+      reply({ type: "mods", action: "toggle", ok: !!mod, error: mod ? "" : "Not installed.", id: message.id, dir: "preview", mods: preview.mods });
+      break;
+    }
+    case "modRemove": {
+      const before = preview.mods.length;
+      preview.mods = preview.mods.filter((item) => item.id !== message.id);
+      reply({ type: "mods", action: "remove", ok: preview.mods.length !== before, error: "", id: message.id, dir: "preview", mods: preview.mods });
+      break;
+    }
+    case "modInstall":
+      preview.mods.push({ id: "PreviewMod", name: "PreviewMod", enabled: true, files: 12, size: 2400000, source: "PreviewMod.zip", installedAt: "2026-11-29T12:00:00" });
+      reply({ type: "mods", action: "install", ok: true, error: "", id: "PreviewMod", dir: "preview", mods: preview.mods });
+      break;
+    case "repair":
+      setTimeout(() => onHostMessage({
+        type: "repairDone",
+        steps: [
+          { title: "Game folder", detail: "Preview: no game folder is being touched.", ok: true },
+          { title: "LPC files", detail: "Preview: restore would copy 34 LPC files.", ok: true },
+        ],
+      }), 400);
       break;
     case "update":
       reply({ type: "contentDone", task: "launcher", ok: false, error: "Preview: no launcher to swap.", cancelled: false });

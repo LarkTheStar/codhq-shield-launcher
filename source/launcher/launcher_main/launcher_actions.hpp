@@ -64,6 +64,18 @@ namespace launcher {
 
     void remove_acts_plugin_once();
 
+    // one line of the repair report: what was checked, what was done or why it could not be
+    struct repair_step {
+        std::string title;
+        std::string detail;
+        bool ok = true;
+    };
+
+    // Puts the game folder back in the state the client needs: removes the leftovers of other
+    // installs (#59), restores a wiped LPC folder (#51), re-copies the client dll and clears the
+    // duplicate support.ff. Each step says why it ran, so the page can explain what it fixed.
+    std::vector<repair_step> repair_game_files();
+
     enum class play_mode { client, vanilla, dedicated };
 
     // runs on a worker thread, progress and the result come back through the callbacks

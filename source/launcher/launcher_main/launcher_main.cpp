@@ -2,8 +2,10 @@
 #include "launcher_actions.hpp"
 #include "cli_args.hpp"
 #include "../launcher_funcs/content_update.hpp"
+#include "../launcher_funcs/mods.hpp"
 #include <algorithm>
 #include <future>
+#include <commdlg.h>
 #include <dwmapi.h>
 #include <mmsystem.h>
 #include <shlwapi.h>
@@ -13,6 +15,7 @@
 #pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "shlwapi.lib")
 #pragma comment(lib, "winmm.lib")
+#pragma comment(lib, "comdlg32.lib")
 
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
@@ -140,7 +143,7 @@ namespace {
 
     void post_init() {
         std::string name = current_player_name();
-        std::string version = content::launcher_version();
+        std::string version = content::codhq_version();
         bool game_found = !launcher::game_dir().empty();
         std::string language = launcher::game_language();
 
@@ -399,6 +402,8 @@ namespace {
     // --check / --sync (--verify rehashes) without a window, for testing: the result goes to launcher/content-sync.log
     int run_headless(bool sync, bool verify) {
         std::ofstream log(launcher::launcher_dir() / "content-sync.log", std::ios::trunc);
+        // first line, so the setup utility can read the binary's version without a manifest or a window
+        log << "launcher " << content::codhq_version() << "\n";
         std::atomic<bool> cancel{ false };
         std::string last_phase;
         content::progress_fn progress = [&](const content::progress_info& info) {
@@ -432,6 +437,118 @@ namespace {
         bool ok = content::download_all(result, progress, cancel, error);
         log << "sync " << (ok ? "ok" : "failed") << " " << error << std::endl;
         return ok ? 0 : 1;
+    }
+
+    // --repair: the fixes below, without a window. The result goes to launcher/repair.log, one
+    // "step ok|failed <title> - <detail>" per line and a closing "repair ok|failed".
+    int run_repair() {
+        std::ofstream log(launcher::launcher_dir() / "repair.log", std::ios::trunc);
+        bool ok = true;
+        for (const auto& step : launcher::repair_game_files()) {
+            log << "step " << (step.ok ? "ok" : "failed") << " " << step.title << " - " << step.detail << "\n";
+            ok = ok && step.ok;
+        }
+        log << "repair " << (ok ? "ok" : "failed") << std::endl;
+        return ok ? 0 : 1;
+    }
+
+    /* mods: the library beside the game, installed from a zip by zip_archive */
+
+    void post_mods(const char* action, const mods::result& answer) {
+        const std::string dir = to_utf8(mods::mods_dir().wstring());
+        post_to_page("mods", [&](json_writer& writer) {
+            writer.Key("action");
+            writer.String(action);
+            writer.Key("ok");
+            writer.Bool(answer.ok);
+            writer.Key("error");
+            writer.String(answer.error.c_str());
+            writer.Key("id");
+            writer.String(answer.id.c_str());
+            writer.Key("dir");
+            writer.String(dir.c_str());
+            writer.Key("mods");
+            writer.StartArray();
+            for (const auto& item : answer.mods) {
+                writer.StartObject();
+                writer.Key("id");
+                writer.String(item.id.c_str());
+                writer.Key("name");
+                writer.String(item.name.c_str());
+                writer.Key("enabled");
+                writer.Bool(item.enabled);
+                writer.Key("files");
+                writer.Uint64(item.files);
+                writer.Key("size");
+                writer.Uint64(item.size);
+                writer.Key("source");
+                writer.String(item.source.c_str());
+                writer.Key("installedAt");
+                writer.String(item.installed_at.c_str());
+                writer.EndObject();
+            }
+            writer.EndArray();
+        });
+    }
+
+    bool pick_mod_archive(std::wstring& picked) {
+        wchar_t file[MAX_PATH] = {};
+        OPENFILENAMEW dialog = { sizeof(dialog) };
+        dialog.hwndOwner = main_window;
+        dialog.lpstrFilter = L"Mod archives (*.zip)\0*.zip\0All files (*.*)\0*.*\0";
+        dialog.lpstrFile = file;
+        dialog.nMaxFile = MAX_PATH;
+        dialog.lpstrTitle = L"Install a mod from a .zip";
+        dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+        dialog.lpstrDefExt = L"zip";
+        if (!GetOpenFileNameW(&dialog))
+            return false;
+        picked = file;
+        return true;
+    }
+
+    // --mods-list / --mods-install <zip> / --mods-toggle <id> / --mods-remove <id>, result in mods.log
+    int run_mods() {
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        std::vector<std::wstring> args;
+        for (int i = 1; argv && i < argc; ++i)
+            args.emplace_back(argv[i]);
+        if (argv)
+            LocalFree(argv);
+
+        auto has = [&](const wchar_t* flag) {
+            return std::any_of(args.begin(), args.end(), [flag](const std::wstring& value) { return value == flag; });
+        };
+        auto after = [&](const wchar_t* flag) {
+            for (size_t i = 0; i + 1 < args.size(); ++i)
+                if (args[i] == flag)
+                    return args[i + 1];
+            return std::wstring();
+        };
+
+        std::ofstream log(launcher::launcher_dir() / "mods.log", std::ios::trunc);
+        mods::result answer;
+
+        if (has(L"--mods-install")) {
+            const std::wstring archive = after(L"--mods-install");
+            answer = archive.empty() ? mods::result(false, "No zip was given after --mods-install.") : mods::install(archive);
+        }
+        else if (has(L"--mods-toggle")) {
+            answer = mods::toggle(to_utf8(after(L"--mods-toggle")));
+        }
+        else if (has(L"--mods-remove")) {
+            answer = mods::remove(to_utf8(after(L"--mods-remove")));
+        }
+        else {
+            answer = mods::list();
+        }
+
+        log << "mods " << (answer.ok ? "ok" : "failed") << " " << answer.error << "\n";
+        for (const auto& item : answer.mods)
+            log << "mod " << (item.enabled ? "enabled" : "disabled") << " " << item.id
+                << " files=" << item.files << " size=" << item.size << " source=" << item.source << "\n";
+        return answer.ok ? 0 : 1;
     }
 
     void post_play_failed(const std::string& error) {
@@ -664,6 +781,9 @@ namespace {
         else if (action == "docs") {
             open_url(L"https://shield-client.gitbook.io/shield-documentation");
         }
+        else if (action == "github") {
+            open_url(L"https://github.com/LarkTheStar/codhq-shield-launcher");
+        }
         else if (action == "play") {
             start_play(string_member(message, "mode") == "vanilla" ? launcher::play_mode::vanilla : launcher::play_mode::client);
         }
@@ -724,6 +844,57 @@ namespace {
             launcher::reset_client_config();
             post_client_config();
             post_name();
+        }
+        else if (action == "repair") {
+            static std::atomic<bool> repairing{ false };
+            if (repairing)
+                return;
+
+            repairing = true;
+            std::thread([] {
+                auto steps = launcher::repair_game_files();
+                run_on_ui([steps] {
+                    repairing = false;
+                    post_to_page("repairDone", [&](json_writer& writer) {
+                        writer.Key("steps");
+                        writer.StartArray();
+                        for (const auto& step : steps) {
+                            writer.StartObject();
+                            writer.Key("title");
+                            writer.String(step.title.c_str());
+                            writer.Key("detail");
+                            writer.String(step.detail.c_str());
+                            writer.Key("ok");
+                            writer.Bool(step.ok);
+                            writer.EndObject();
+                        }
+                        writer.EndArray();
+                    });
+                });
+            }).detach();
+        }
+        else if (action == "mods") {
+            post_mods("list", mods::list());
+        }
+        else if (action == "modInstall") {
+            std::wstring picked;
+            if (!pick_mod_archive(picked)) {
+                // cancelled in the dialog: still answer, so the page can re-enable its button
+                post_mods("cancelled", mods::list());
+                return;
+            }
+            std::thread([picked] {
+                auto answer = mods::install(picked);
+                run_on_ui([answer] { post_mods("install", answer); });
+            }).detach();
+        }
+        else if ((action == "modToggle" || action == "modRemove") && message.HasMember("id")) {
+            const bool toggle = action == "modToggle";
+            const std::string id = string_member(message, "id");
+            std::thread([toggle, id] {
+                auto answer = toggle ? mods::toggle(id) : mods::remove(id);
+                run_on_ui([answer, toggle] { post_mods(toggle ? "toggle" : "remove", answer); });
+            }).detach();
         }
         else if (action == "update") {
             start_update();
@@ -791,7 +962,7 @@ namespace {
     }
 
     void fail(const wchar_t* text) {
-        MessageBoxW(main_window, text, L"Project-BO4", MB_ICONERROR | MB_OK);
+        MessageBoxW(main_window, text, L"CodHQ Shield Launcher", MB_ICONERROR | MB_OK);
         DestroyWindow(main_window);
     }
 
@@ -1013,6 +1184,29 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
         return code;
     }
 
+    if (command_line.find(L"--repair") != std::wstring::npos) {
+        int code = run_repair();
+        CoUninitialize();
+        return code;
+    }
+
+    // --version: one machine-readable line for the setup utility, no window and no log
+    if (command_line.find(L"--version") != std::wstring::npos) {
+        const std::string line = "codhq " + content::codhq_version() + "\n";
+        HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+        DWORD written = 0;
+        if (out && out != INVALID_HANDLE_VALUE)
+            WriteFile(out, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
+        CoUninitialize();
+        return 0;
+    }
+
+    if (command_line.find(L"--mods-") != std::wstring::npos) {
+        int code = run_mods();
+        CoUninitialize();
+        return code;
+    }
+
     content_checks = content::manifest_location() != "none";
     fs::create_directories(launcher::launcher_dir() / "sounds");
     settings = launcher::load_settings();
@@ -1039,7 +1233,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     int x = (GetSystemMetrics(SM_CXSCREEN) - width) / 2;
     int y = (GetSystemMetrics(SM_CYSCREEN) - height) / 2;
 
-    main_window = CreateWindowExW(0, window_class.lpszClassName, L"Project-BO4",
+    main_window = CreateWindowExW(0, window_class.lpszClassName, L"CodHQ Shield Launcher",
         WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX, x, y, width, height,
         nullptr, nullptr, instance, nullptr);
     if (!main_window)

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project-BO4</title>
+<title>CodHQ Shield Launcher</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="booting">
@@ -19,9 +19,9 @@
 
   <header class="titlebar" id="titlebar">
     <div class="brand">
-      <span class="brand-name">SHIELD</span>
+      <span class="brand-name">CodHQ</span>
       <span class="brand-sep"></span>
-      <span class="brand-sub">Project BO4</span>
+      <span class="brand-sub">Shield Launcher</span>
     </div>
 
     <nav class="title-actions">
@@ -50,6 +50,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4V4Z M9 16h9"/></svg>
         Docs
       </button>
+      <button class="link-btn" data-send="github" title="Our fork's source and releases">
+        <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .3.21.67.8.55A11.5 11.5 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5Z"/></svg>
+        GitHub
+      </button>
       <span class="title-sep"></span>
       <button class="win-btn" data-send="minimize" aria-label="Minimize">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8"/></svg>
@@ -62,11 +66,15 @@
 
   <main class="content">
     <section class="intro">
-      <h1>Black Ops 4</h1>
-      <p class="tagline">Shield Client</p>
+      <h1><span class="title-white">CodHQ</span><span class="title-orange">BO4</span></h1>
+      <p class="tagline">
+        Our own build of the Shield Launcher: the Project BO4 client, its support mod and Target Range,
+        mods, and updates from us. Installed and kept up to date by the CodHQ setup utility.
+      </p>
 
       <div class="chips">
-        <span class="chip"><span>Launcher v<span id="version">-</span></span></span>
+        <span class="chip">CodHQ build</span>
+        <span class="chip">Launcher v<span id="version">-</span></span>
         <button class="chip chip-btn" id="files-chip" title="Game files">
           <span class="dot" id="files-dot"></span>
           <span id="files-chip-text">Checking game files…</span>
@@ -96,6 +104,10 @@
         <span class="switch" aria-hidden="true"></span>
         Close on play
       </label>
+
+      <button class="icon-btn" id="open-mods" title="Mods: install from a .zip, enable or remove them" aria-label="Mods">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z M4 7l8 4 8-4 M12 11v10"/></svg>
+      </button>
 
       <button class="icon-btn" id="open-settings" title="Client settings" aria-label="Client settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z M19.4 13a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6Z"/></svg>
@@ -214,6 +226,22 @@
     </form>
   </dialog>
 
+  <dialog class="modal wide" id="mods-dialog" aria-labelledby="mods-title">
+    <form method="dialog" id="mods-form">
+      <div class="modal-head">
+        <h3 id="mods-title">Mods</h3>
+        <span class="modal-hint" id="mods-dir"></span>
+      </div>
+      <p class="modal-text" id="mods-summary">Loading…</p>
+      <div class="settings-body" id="mods-body"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="mods-install">Install from .zip</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" data-close>Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="confirm-dialog" aria-labelledby="confirm-title">
     <form method="dialog">
       <h3 id="confirm-title">Reset settings?</h3>
@@ -241,6 +269,7 @@
         </div>
       </div>
       <div class="modal-actions">
+        <button type="button" class="btn-ghost" id="files-repair" title="Fix the leftovers that stop the client from starting, each step with its reason">Repair</button>
         <button type="button" class="btn-ghost" id="files-verify" title="Hash every file again instead of trusting the last check">Verify files</button>
         <span class="spacer"></span>
         <button type="button" class="btn-ghost" data-close>Close</button>

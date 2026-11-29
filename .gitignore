@@ -2,3 +2,6 @@
 
 # python caches of the tools
 __pycache__/
+
+# written by tools/make-launcher-manifest.ps1 for a release
+launcher-manifest.json
