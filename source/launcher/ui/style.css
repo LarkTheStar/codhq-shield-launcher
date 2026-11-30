@@ -67,11 +67,11 @@ svg {
   animation: drift 24s ease-in-out infinite alternate;
 }
 
-/* the classic picture is square with its own dark edges, so it covers the window instead */
+/* the classic picture is square with its own dark edges, so it keeps its height and sits centered */
 body[data-art="classic"] .art {
   background-image: url("launcher-classic.jpg");
   background-position: center;
-  background-size: cover;
+  background-size: auto 100%;
 }
 
 /* background picker: two pictures, the one in use with the orange frame */

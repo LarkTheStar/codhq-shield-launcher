@@ -12,5 +12,6 @@
 // offers Update now / Later, installing the exe itself after checking its SHA-256; the title bar
 // also keeps its "Shield Launcher" subtitle at every window size.
 // codhq.5 adds the background picker: our own art or the classic Project BO4 picture, both built
-// into the exe and remembered in launcher-config.json.
-#define CODHQ_VERSION "1.1.4-codhq.5"
+// into the exe and remembered in launcher-config.json. codhq.6 sizes the classic picture to the
+// window's height instead of covering it, which over-zoomed it in a maximized window.
+#define CODHQ_VERSION "1.1.4-codhq.6"
