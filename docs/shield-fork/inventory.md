@@ -151,4 +151,6 @@ The CodHQ look comes from `dist/codhq-boiii` (the CodHQ BOIII page): `Segoe UI B
 warm black `#090807`, off-white `#f7f4f1`, one orange accent `#f97316`, "CodHQ" in white with the
 game name in orange, `btn-codhq` orange-outline buttons. `ui/index.html`, `ui/style.css` and the art
 in `project-bo4/Latest-Release-Files/project-bo4/launcher/images/launcher.png` carry it; the window
-title, resource strings and CLI dialogs say CodHQ Shield Launcher.
+title, resource strings and CLI dialogs say CodHQ Shield Launcher. Both pictures are `RCDATA`
+resources (`UI_ART`, `UI_ART_CLASSIC` from `images/launcher.jpg`), so the background picker in the
+dock works outside a game folder too; the game's own `images/` folder is the fallback.

@@ -11,4 +11,6 @@
 // codhq.4 adds the launcher's own update prompt: it reads launcher-manifest.json when it opens and
 // offers Update now / Later, installing the exe itself after checking its SHA-256; the title bar
 // also keeps its "Shield Launcher" subtitle at every window size.
-#define CODHQ_VERSION "1.1.4-codhq.4"
+// codhq.5 adds the background picker: our own art or the classic Project BO4 picture, both built
+// into the exe and remembered in launcher-config.json.
+#define CODHQ_VERSION "1.1.4-codhq.5"

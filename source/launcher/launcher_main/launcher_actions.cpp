@@ -38,9 +38,9 @@ namespace launcher {
             return file.good();
         }
 
-        // sets section.key in launcher-config.json, keeping everything else in it
-        template <typename T>
-        void save_launcher_value(const char* section, const char* key, T value) {
+        // sets section.key in launcher-config.json, keeping everything else in it; fill writes the value
+        void save_launcher_entry(const char* section, const char* key,
+            const std::function<void(rapidjson::Value&, rapidjson::Document::AllocatorType&)>& fill) {
             rapidjson::Document doc;
             if (!read_json(launcher_config_path(), doc))
                 doc.SetObject();
@@ -52,12 +52,20 @@ namespace launcher {
             }
 
             auto& object = doc[section];
+            rapidjson::Value value;
+            fill(value, allocator);
+
             if (object.HasMember(key))
                 object[key] = value;
             else
-                object.AddMember(rapidjson::Value(key, allocator), rapidjson::Value(value), allocator);
+                object.AddMember(rapidjson::Value(key, allocator), value, allocator);
 
             write_json(launcher_config_path(), doc);
+        }
+
+        template <typename T>
+        void save_launcher_value(const char* section, const char* key, T value) {
+            save_launcher_entry(section, key, [value](rapidjson::Value& out, rapidjson::Document::AllocatorType&) { out = value; });
         }
 
         void flatten(const rapidjson::Value& object, std::vector<std::string>& path, std::vector<config_entry>& entries) {
@@ -248,6 +256,10 @@ namespace launcher {
         if (doc.HasMember("launcher") && doc["launcher"].IsObject() && doc["launcher"].HasMember("closeLauncherOnPlay") && doc["launcher"]["closeLauncherOnPlay"].IsBool())
             result.close_on_play = doc["launcher"]["closeLauncherOnPlay"].GetBool();
 
+        // anything we do not know is our own art, so a hand-edited name cannot leave the page blank
+        if (doc.HasMember("launcher") && doc["launcher"].IsObject() && doc["launcher"].HasMember("background") && doc["launcher"]["background"].IsString())
+            result.background = std::string(doc["launcher"]["background"].GetString()) == "classic" ? "classic" : "operator";
+
         return result;
     }
 
@@ -257,6 +269,12 @@ namespace launcher {
 
     void save_close_on_play(bool close_on_play) {
         save_launcher_value("launcher", "closeLauncherOnPlay", close_on_play);
+    }
+
+    void save_background(const std::string& background) {
+        save_launcher_entry("launcher", "background", [&](rapidjson::Value& out, rapidjson::Document::AllocatorType& allocator) {
+            out.SetString(background.c_str(), static_cast<rapidjson::SizeType>(background.size()), allocator);
+        });
     }
 
     // battle.net's launch options of BO4, the game reads its language from here

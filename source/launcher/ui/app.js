@@ -69,6 +69,16 @@ function finishLaunch(ok, error, closing) {
   else toast(closing ? "Game started, closing the launcher." : "Game started.");
 }
 
+/* background art: our own picture or the classic one, both served by the launcher */
+
+function paintArt(value) {
+  const name = value === "classic" ? "classic" : "operator";
+  document.body.dataset.art = name;
+  document.querySelectorAll(".art-option").forEach((option) => {
+    option.setAttribute("aria-pressed", String(option.dataset.art === name));
+  });
+}
+
 /* dialogs */
 
 function openDialog(id) {
@@ -177,6 +187,15 @@ function renderSettings(entries) {
 }
 
 $("open-settings").addEventListener("click", () => send({ action: "openSettings" }));
+
+$("open-art").addEventListener("click", () => openDialog("art-dialog"));
+
+document.querySelectorAll(".art-option").forEach((option) => {
+  option.addEventListener("click", () => {
+    paintArt(option.dataset.art);
+    send({ action: "background", value: option.dataset.art });
+  });
+});
 
 /* dedicated server, its section of project-bo4.json and the launch with -dedicated */
 
@@ -594,6 +613,7 @@ function onHostMessage(message) {
       volume.value = message.volume;
       paintVolume();
       closeOnPlay.checked = message.closeOnPlay;
+      paintArt(message.background);
       language.value = message.language;
       markLanguages(message.installedLanguages);
       if (!message.gameFound) toast("BlackOps4.exe not found! Make sure the launcher is in the game folder.", true);
@@ -700,6 +720,7 @@ function onHostMessage(message) {
 const preview = {
   name: "Unknown Soldier",
   config: { demonware: { ipv4: "78.157.42.107" }, identity: { name: "Unknown Soldier" } },
+  background: "operator",
   mods: [
     { id: "T8ShieldSupport", name: "Shield Support (dev)", enabled: true, files: 358, size: 8412311, source: "T8ShieldSupport.zip", installedAt: "2026-11-20T18:04:00" },
     { id: "ZombiesTweaks", name: "ZombiesTweaks", enabled: false, files: 4, size: 51200, source: "ZombiesTweaks.zip", installedAt: "2026-11-25T09:12:00" },
@@ -774,7 +795,7 @@ function previewHost(message) {
   const reply = (m) => setTimeout(() => onHostMessage(m), 0);
   switch (message.action) {
     case "ready":
-      reply({ type: "init", name: preview.name, version: "preview", gameFound: true, volume: 5, closeOnPlay: true, language: "enUS", installedLanguages: ["enUS", "itIT"] });
+      reply({ type: "init", name: preview.name, version: "preview", gameFound: true, volume: 5, closeOnPlay: true, background: preview.background, language: "enUS", installedLanguages: ["enUS", "itIT"] });
       setTimeout(() => previewContent(false), 600);
       break;
     case "languages":
@@ -844,6 +865,9 @@ function previewHost(message) {
       break;
     case "update":
       reply({ type: "contentDone", task: "launcher", ok: false, error: "Preview: no launcher to swap.", cancelled: false });
+      break;
+    case "background":
+      preview.background = message.value === "classic" ? "classic" : "operator";
       break;
     case "volume":
     case "closeOnPlay":

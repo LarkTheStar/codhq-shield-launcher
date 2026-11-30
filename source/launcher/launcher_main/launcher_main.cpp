@@ -162,6 +162,8 @@ namespace {
             writer.Int(settings.volume);
             writer.Key("closeOnPlay");
             writer.Bool(settings.close_on_play);
+            writer.Key("background");
+            writer.String(settings.background.c_str());
             writer.Key("language");
             writer.String(language.c_str());
             write_installed_languages(writer);
@@ -890,6 +892,10 @@ namespace {
             settings.close_on_play = message["value"].GetBool();
             launcher::save_close_on_play(settings.close_on_play);
         }
+        else if (action == "background" && message.HasMember("value") && message["value"].IsString()) {
+            settings.background = std::string(message["value"].GetString()) == "classic" ? "classic" : "operator";
+            launcher::save_background(settings.background);
+        }
         else if (action == "language") {
             if (!launcher::set_game_language(string_member(message, "value")))
                 post_error("Failed to save the game language!");
@@ -1001,6 +1007,7 @@ namespace {
             { L"/app.js", L"UI_APP", L"text/javascript; charset=utf-8" },
             { L"/icon.ico", L"UI_ICON", L"image/x-icon" },
             { L"/launcher.png", L"UI_ART", L"image/png" },
+            { L"/launcher-classic.jpg", L"UI_ART_CLASSIC", L"image/jpeg" },
         };
 
         for (const auto& file : files) {
@@ -1019,9 +1026,11 @@ namespace {
             return stream != nullptr;
         }
 
-        if (path == L"/launcher.png") {
-            fs::path image = launcher::launcher_dir() / "images" / "launcher.png";
-            mime = L"image/png";
+        // the game ships both pictures, so a page without the resources still has art to show
+        if (path == L"/launcher.png" || path == L"/launcher-classic.jpg") {
+            bool classic = path == L"/launcher-classic.jpg";
+            fs::path image = launcher::launcher_dir() / "images" / (classic ? "launcher.jpg" : "launcher.png");
+            mime = classic ? L"image/jpeg" : L"image/png";
             return SUCCEEDED(SHCreateStreamOnFileEx(image.c_str(), STGM_READ | STGM_SHARE_DENY_WRITE, FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, &stream));
         }
 

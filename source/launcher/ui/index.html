@@ -105,6 +105,10 @@
         Close on play
       </label>
 
+      <button class="icon-btn" id="open-art" title="Background: our art or the classic one" aria-label="Background">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4V5Z M4 16.5 9 11l4 4 3-3 4 4 M8.6 8.6h.01"/></svg>
+      </button>
+
       <button class="icon-btn" id="open-mods" title="Mods: install from a .zip, enable or remove them" aria-label="Mods">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z M4 7l8 4 8-4 M12 11v10"/></svg>
       </button>
@@ -275,6 +279,30 @@
         <button type="button" class="btn-ghost" data-close>Close</button>
         <button type="button" class="btn-ghost danger" id="files-cancel" hidden>Cancel</button>
         <button type="button" class="btn-solid" id="files-download" disabled>Download all</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal wide" id="art-dialog" aria-labelledby="art-title">
+    <form method="dialog">
+      <div class="modal-head">
+        <h3 id="art-title">Background</h3>
+        <span class="modal-hint">launcher-config.json</span>
+      </div>
+      <p class="modal-text">The picture behind the launcher. It switches as you click and is remembered next time.</p>
+      <div class="art-picker">
+        <button type="button" class="art-option" data-art="operator" aria-pressed="false">
+          <img src="launcher.png" alt="Our art: an operator in the dark">
+          <span class="art-label">Operator<small>Our own art</small></span>
+        </button>
+        <button type="button" class="art-option" data-art="classic" aria-pressed="false">
+          <img src="launcher-classic.jpg" alt="The classic art: three blue panels with two soldiers">
+          <span class="art-label">Classic<small>The original Project BO4 art</small></span>
+        </button>
+      </div>
+      <div class="modal-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" data-close>Close</button>
       </div>
     </form>
   </dialog>

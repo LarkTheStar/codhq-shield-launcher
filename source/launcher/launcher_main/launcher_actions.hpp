@@ -15,11 +15,14 @@ namespace launcher {
     struct settings {
         int volume = 5;
         bool close_on_play = false;
+        // which picture the page shows behind itself: "operator" (our art) or "classic" (the original art)
+        std::string background = "operator";
     };
 
     settings load_settings();
     void save_volume(int volume);
     void save_close_on_play(bool close_on_play);
+    void save_background(const std::string& background);
 
     // the game's language as battle.net sets it: LOCALE and LOCALE_AUDIO of its BO4 launch options, enUS when unset
     std::string game_language();

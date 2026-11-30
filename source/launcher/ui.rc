@@ -6,3 +6,5 @@ UI_ICON  RCDATA "icon.ico"
 // our own background art, so the launcher looks the same when it is run outside a game folder
 // (the game's images/launcher.png is still read first when it is there; see open_page_file)
 UI_ART   RCDATA "../../project-bo4/Latest-Release-Files/project-bo4/launcher/images/launcher.png"
+// the classic Project BO4 picture, offered next to ours by the background picker
+UI_ART_CLASSIC RCDATA "../../project-bo4/Latest-Release-Files/project-bo4/launcher/images/launcher.jpg"
