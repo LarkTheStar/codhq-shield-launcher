@@ -913,7 +913,9 @@ namespace {
         }
     }
 
-    // the page and its files are built into the exe, the background art is read from images
+    // the page, its files and our own background art are built into the exe, so the launcher
+    // looks right even when it is started outside a game folder; the game's own images folder
+    // is still used when the resource is missing
     bool open_page_file(const std::wstring& path, ComPtr<IStream>& stream, std::wstring& mime) {
         struct page_file {
             const wchar_t* path;
@@ -926,6 +928,7 @@ namespace {
             { L"/style.css", L"UI_STYLE", L"text/css; charset=utf-8" },
             { L"/app.js", L"UI_APP", L"text/javascript; charset=utf-8" },
             { L"/icon.ico", L"UI_ICON", L"image/x-icon" },
+            { L"/launcher.png", L"UI_ART", L"image/png" },
         };
 
         for (const auto& file : files) {
@@ -934,8 +937,9 @@ namespace {
 
             HRSRC resource = FindResourceW(nullptr, file.resource, MAKEINTRESOURCEW(10));
             HGLOBAL loaded = resource ? LoadResource(nullptr, resource) : nullptr;
+            // no resource: fall through to the file next to the launcher, if there is one
             if (!loaded)
-                return false;
+                break;
 
             auto data = static_cast<const BYTE*>(LockResource(loaded));
             stream.Attach(SHCreateMemStream(data, SizeofResource(nullptr, resource)));
