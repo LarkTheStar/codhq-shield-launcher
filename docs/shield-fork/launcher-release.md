@@ -77,7 +77,8 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 `Shield_Launcher.exe` to the release for that tag. It never creates a tag, so the version in this
 repo has to be bumped and committed before the tag is pushed.
 
-`v1.1.4-codhq.5` is the latest published release (2026-11-30): it adds the background picker in the
+`v1.1.4-codhq.5` is the latest published release (2026-11-30, run `46507951881`,
+`sha256:cca3f217…`, exe 1,664,000 bytes): it adds the background picker in the
 dock, which switches between our own art and the classic Project BO4 picture (both built into the
 exe, the choice kept in `launcher-config.json` under `launcher.background` as `operator` or
 `classic`). `.4` added the launcher's own update prompt, the `--launcher-update` test path and the
