@@ -1,10 +1,12 @@
 # Publishing our launcher (the asset the installer updates from)
 
-The launcher cannot update itself in this fork: `content_update.cpp` leaves its self-swap off, so
-`install.ps1` owns the binary. It reads one JSON document and compares it with the version the
-installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
-`codhq v1.1.4-codhq.3`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
-and `init.version` in the page.
+Two readers use one JSON document. The launcher itself reads it when it opens and asks **Update
+available — Update now / Later** when it names a newer build (since `1.1.4-codhq.4`); `install.ps1`
+reads the same document for a fresh install and for the setup utility's Update. Both compare it with
+the version the installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
+`codhq v1.1.4-codhq.4`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
+and `init.version` in the page. They never race on the exe: the launcher asks before a game starts
+and the utility runs while the launcher is closed.
 
 ## The manifest
 
@@ -12,8 +14,8 @@ and `init.version` in the page.
 
 ```json
 {
-  "version": "1.1.4-codhq.3",
-  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.3/Shield_Launcher.exe",
+  "version": "1.1.4-codhq.4",
+  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.4/Shield_Launcher.exe",
   "sha256": "<64 lowercase hex characters>",
   "minimum": "1.1.4"
 }
@@ -45,6 +47,28 @@ Where the installer looks, in order:
 A missing manifest (404, no network) never blocks anything: the content check still runs and
 `download > 0` still offers an update.
 
+## The launcher's own prompt
+
+`content::check_launcher_update()` runs once when the page is ready — beside the content check and
+also with content checks off — and `install_launcher_update()` does the swap:
+
+- it offers the update when `compare_versions(version, CODHQ_VERSION) > 0`; an older or equal
+  version, a missing manifest, an unreachable server or a manifest without `url`/`sha256` is only a
+  debug log line, and nothing is offered or installed;
+- `Update now` downloads the exe to `Shield_Launcher.exe.new`, refuses it unless its SHA-256 matches
+  the manifest, renames the running exe to `Shield_Launcher.exe.old`, moves the new one in and
+  restarts itself (`--updated`); the next start deletes `.old`;
+- `Later` closes the dialog; the next launch asks again. Nothing is remembered as declined, because
+  a build that stops prompting is a build nobody updates;
+- `launcher/launcher-url.txt` overrides the manifest address the way `content-url.txt` does for the
+  game files: a URL, a local folder holding `launcher-manifest.json`, or `none` for no check. That
+  is how the prompt is exercised against a release that is not published yet;
+- `Shield_Launcher.exe --launcher-update` runs the same check and swap without a window and writes
+  `launcher/launcher-update.log` (`launcher_release <version> available <0|1>`, `downloaded <n>` per
+  MiB, then `swap ok <version>` or `swap failed <error>`); it is the updater's test path, next to
+  `--check`/`--sync`/`--repair`. Those two never swap: they print a `launcher_release ...` line so the
+  setup utility can see the answer, and its own update path decides for an install.
+
 ## Publishing (a tag push, nothing else)
 
 `.github/workflows/release.yml` runs when a `v*-codhq.*` tag is pushed. It reads `CODHQ_VERSION`
@@ -53,10 +77,11 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 `Shield_Launcher.exe` to the release for that tag. It never creates a tag, so the version in this
 repo has to be bumped and committed before the tag is pushed.
 
-To publish `v1.1.4-codhq.3`:
+`v1.1.4-codhq.3` is the latest published release. This tree is `1.1.4-codhq.4`, which adds the
+launcher's own update prompt and is not published yet. To publish it:
 
-1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to `1.1.4-codhq.3` and commit it.
-2. Push the commit, then `git tag v1.1.4-codhq.3 && git push origin v1.1.4-codhq.3`.
+1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to `1.1.4-codhq.4` (already done here) and commit it.
+2. Push the commit, then `git tag v1.1.4-codhq.4 && git push origin v1.1.4-codhq.4`.
 3. Watch the **Release launcher** run create the release with both assets.
 
 Raise the tag's `minimum` by setting the repository variable `CODHQ_LAUNCHER_MINIMUM` (Settings ->
@@ -69,7 +94,7 @@ newer launcher, because a version below the minimum is installed even with Auto-
 ```powershell
 tools/build-launcher.ps1 -Configuration Release -Platform x64   # premake + MSBuild, then checks both exes
 tools/smoke-launcher.ps1                                        # runs the exe: product name and "codhq v<version>"
-tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.3 -Repository LarkTheStar/codhq-shield-launcher
+tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.4 -Repository LarkTheStar/codhq-shield-launcher
 ```
 
 `build-launcher.ps1` picks the premake action from the installed MSVC: VS 2026's v145 tools get
@@ -84,7 +109,7 @@ A Release build also copies both exes into the tracked tree the installer's pack
 build output and are meant to be committed with the build**, so `git status` shows them modified
 after every Release build. `tools/smoke-launcher.ps1` fails when a tracked copy is not byte-identical
 to `build/bin/x64/Release/`, so a stale one cannot be committed unnoticed. Attach both files to the
-release tagged `v1.1.4-codhq.3`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
+release tagged `v1.1.4-codhq.4`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
 the installer compares the exe's report with the manifest, so their drifting apart shows up as a
 repeated update prompt.
 
@@ -109,7 +134,11 @@ green. Running the script by hand does the same merge, build and smoke test on t
 
 ## What an update does
 
-`Shield_Launcher.exe` is copied to `Shield_Launcher.exe.previous`, the new file is written in its
-place, and the new exe must report the published version; otherwise the previous file is put back
-and the error is shown. A running launcher is never replaced: the update asks for it to be closed
-first, so the two updaters cannot race.
+From the launcher's own prompt: the new exe waits as `Shield_Launcher.exe.new` until its SHA-256
+matches, then the running exe becomes `Shield_Launcher.exe.old` and the new one takes its place; a
+failed move puts the old file back and the dialog shows the error. The launcher then restarts itself.
+
+From the setup utility: `Shield_Launcher.exe` is copied to `Shield_Launcher.exe.previous`, the new
+file is written in its place, and the new exe must report the published version; otherwise the
+previous file is put back and the error is shown. It runs with the launcher closed, so the two
+updaters cannot race.

@@ -48,6 +48,10 @@ namespace {
     std::atomic<bool> content_cancel{ false };
     bool launcher_update_offered = false;
 
+    // the launcher's own release (launcher-manifest.json) and whether this session asked about it
+    content::launcher_release launcher_release_offered;
+    bool launcher_release_checked = false;
+
     std::mutex ui_tasks_mutex;
     std::queue<std::function<void()>> ui_tasks;
 
@@ -353,6 +357,31 @@ namespace {
         }).detach();
     }
 
+    // the release the setup utility also updates from; asked once a session, whatever the content check does
+    void start_launcher_update_check() {
+        if (launcher_release_checked)
+            return;
+        launcher_release_checked = true;
+
+        std::thread([] {
+            content::launcher_release release = content::check_launcher_update();
+            run_on_ui([release] {
+                launcher_release_offered = release;
+                if (!release.available)
+                    return;
+
+                const std::string latest = release.version;
+                const std::string current = content::codhq_version();
+                post_to_page("update", [&](json_writer& writer) {
+                    writer.Key("latest");
+                    writer.String(latest.c_str());
+                    writer.Key("current");
+                    writer.String(current.c_str());
+                });
+            });
+        }).detach();
+    }
+
     void start_content_download() {
         if (!content_task.empty() || !content_status || !content_status->ok)
             return;
@@ -374,15 +403,23 @@ namespace {
     }
 
     void start_update() {
-        if (!content_task.empty() || !content_status || !content_status->launcher_update)
+        if (!content_task.empty())
+            return;
+
+        // a content manifest may name a launcher, and our own release is offered when it is newer
+        const bool from_content = content_status && content_status->launcher_update;
+        if (!from_content && !launcher_release_offered.available)
             return;
 
         content_task = "launcher";
         content_cancel = false;
         auto current = content_status;
-        std::thread([current] {
+        content::launcher_release release = launcher_release_offered;
+        std::thread([current, release, from_content] {
             std::string error;
-            bool ok = content::update_launcher(*current, content_progress(), content_cancel, error);
+            bool ok = from_content
+                ? content::update_launcher(*current, content_progress(), content_cancel, error)
+                : content::install_launcher_update(release, content_progress(), content_cancel, error);
             if (ok && !content::restart_launcher()) {
                 ok = false;
                 error = "The launcher was updated, start it again.";
@@ -415,6 +452,10 @@ namespace {
 
         content::status result = content::check(verify, progress, cancel);
         log << "manifest " << content::manifest_location() << "\n";
+        // our own release, read the same way the page reads it; the swap is left to --launcher-update
+        content::launcher_release release = content::check_launcher_update();
+        log << "launcher_release " << (release.found ? release.version : "none") << " available " << release.available
+            << " minimum " << release.minimum << " error " << release.error << "\n";
         log << "ok " << result.ok << " ready " << result.ready << " download " << result.download
             << " launcher_update " << result.launcher_update << " error " << result.error << "\n";
         for (const auto& owner : result.components) {
@@ -436,6 +477,36 @@ namespace {
 
         bool ok = content::download_all(result, progress, cancel, error);
         log << "sync " << (ok ? "ok" : "failed") << " " << error << std::endl;
+        return ok ? 0 : 1;
+    }
+
+    // --launcher-update: our own release, downloaded, checked and swapped in without a window, so the
+    // updater can be exercised locally. The result goes to launcher/launcher-update.log: the release
+    // line, then "swap ok <version>" or "swap failed <error>"; nothing restarts.
+    int run_launcher_update() {
+        std::ofstream log(launcher::launcher_dir() / "launcher-update.log", std::ios::trunc);
+        log << "launcher v" << content::codhq_version() << "\n";
+
+        content::launcher_release release = content::check_launcher_update();
+        log << "launcher_release " << (release.found ? release.version : "none") << " available " << release.available
+            << " url " << release.url << " error " << release.error << "\n";
+        if (!release.available) {
+            log << "swap " << (release.error.empty() ? "ok up to date" : "failed " + release.error) << std::endl;
+            return release.error.empty() ? 0 : 1;
+        }
+
+        std::atomic<bool> cancel{ false };
+        uint64_t last_logged = 0;
+        content::progress_fn progress = [&](const content::progress_info& info) {
+            if (info.phase != "launcher" || info.done - last_logged < (1u << 20))
+                return;
+            last_logged = info.done;
+            log << "downloaded " << info.done << "\n";
+        };
+
+        std::string error;
+        bool ok = content::install_launcher_update(release, progress, cancel, error);
+        log << "swap " << (ok ? "ok " + release.version : "failed " + error) << std::endl;
         return ok ? 0 : 1;
     }
 
@@ -736,6 +807,7 @@ namespace {
         if (action == "ready") {
             post_init();
             start_content_check(false);
+            start_launcher_update_check();
             SetTimer(main_window, sound_timer, 1000, nullptr);
         }
         else if (action == "drag") {
@@ -1184,6 +1256,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int show) {
     std::wstring command_line = GetCommandLineW();
     if (command_line.find(L"--sync") != std::wstring::npos || command_line.find(L"--check") != std::wstring::npos) {
         int code = run_headless(command_line.find(L"--sync") != std::wstring::npos, command_line.find(L"--verify") != std::wstring::npos);
+        CoUninitialize();
+        return code;
+    }
+
+    if (command_line.find(L"--launcher-update") != std::wstring::npos) {
+        int code = run_launcher_update();
         CoUninitialize();
         return code;
     }

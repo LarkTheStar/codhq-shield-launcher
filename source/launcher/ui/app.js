@@ -649,7 +649,8 @@ function onHostMessage(message) {
     case "contentProgress":
       contentTask = { checking: "check", downloading: "download", installing: "download", launcher: "launcher" }[message.phase] || contentTask;
       contentProgress = message;
-      if (contentTask === "launcher") $("update-now").textContent = "Downloading " + percent(message) + "%";
+      // the launcher manifest carries no size, so its download has no percentage
+      if (contentTask === "launcher") $("update-now").textContent = message.total ? "Downloading " + percent(message) + "%" : "Downloading…";
       renderContent();
       break;
     case "contentDone":

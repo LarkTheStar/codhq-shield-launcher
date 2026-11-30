@@ -8,4 +8,7 @@
 // and 1.1.4-codhq.2 the build that first reports its tag with the leading "v".
 // codhq.3 is the build with our background art inside the exe, a dock that fits the smallest
 // window, one-line chips, the "Project BO4 Discord" link and the bot names the installer writes.
-#define CODHQ_VERSION "1.1.4-codhq.3"
+// codhq.4 adds the launcher's own update prompt: it reads launcher-manifest.json when it opens and
+// offers Update now / Later, installing the exe itself after checking its SHA-256; the title bar
+// also keeps its "Shield Launcher" subtitle at every window size.
+#define CODHQ_VERSION "1.1.4-codhq.4"

@@ -100,10 +100,14 @@ svg {
   padding: 0 8px 0 20px;
 }
 
+/* the window size never takes the name or its subtitle away: the brand keeps its width and the
+   bar's links make room instead (resizing below 1120px used to hide "Shield Launcher") */
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
+  white-space: nowrap;
   pointer-events: none;
 }
 
@@ -126,6 +130,7 @@ svg {
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .title-actions {
@@ -1284,9 +1289,5 @@ body.opening .dock {
 
   .link-btn {
     padding: 0 8px;
-  }
-
-  .brand-sub {
-    display: none;
   }
 }

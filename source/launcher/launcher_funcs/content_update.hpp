@@ -90,6 +90,27 @@ namespace content
     // 1.2.10 > 1.2.9, missing parts count as 0
     int compare_versions(const std::string& a, const std::string& b);
 
+    // The launcher's own release, the same launcher-manifest.json the setup utility reads.
+    // launcher/launcher-url.txt overrides its address (a URL or a local folder for testing,
+    // "none" turns the check off), so the prompt can be exercised against a local release.
+    struct launcher_release
+    {
+        bool found = false;     // the manifest was read
+        bool available = false; // and it names a build newer than this one
+        std::string version;    // what the manifest offers
+        std::string url;
+        std::string sha256;
+        std::string minimum;
+        std::string error;
+    };
+
+    std::string launcher_manifest_location();
+
+    launcher_release check_launcher_update();
+
+    // downloads that exe, checks its hash and swaps it in; the caller restarts the launcher
+    bool install_launcher_update(const launcher_release& release, const progress_fn& progress, const std::atomic<bool>& cancel, std::string& error);
+
     // the manifest's URL, launcher/content-url.txt overrides it (a URL or a local folder for testing, "none" turns checks off)
     std::string manifest_location();
 

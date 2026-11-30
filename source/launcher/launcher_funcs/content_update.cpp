@@ -1015,6 +1015,77 @@ namespace content {
         return location;
     }
 
+    // the release we publish the launcher in; launcher-url.txt overrides it the same way
+    constexpr const char* default_launcher_manifest_url = "https://github.com/LarkTheStar/codhq-shield-launcher/releases/latest/download/launcher-manifest.json";
+
+    std::string launcher_manifest_location() {
+        std::ifstream file(launcher::launcher_dir() / "launcher-url.txt");
+        std::string location;
+        if (file)
+            std::getline(file, location);
+        location = trim(location);
+        if (location.empty())
+            return default_launcher_manifest_url;
+
+        if (location != "none" && !is_remote(location) && fs::is_directory(from_utf8(location)))
+            location = to_utf8(from_utf8(location) / "launcher-manifest.json");
+        return location;
+    }
+
+    launcher_release check_launcher_update() {
+        launcher_release release;
+        const std::string location = launcher_manifest_location();
+        if (location == "none") {
+            release.error = "Launcher updates are off (launcher/launcher-url.txt says none).";
+            return release;
+        }
+
+        std::string text;
+        std::string error;
+        const int status = fetch(location, 0, [](int) { return true; }, [&](const char* data, size_t size) {
+            text.append(data, size);
+            return text.size() < (1u << 20); // the manifest is a few hundred bytes
+        }, error);
+        if (status != 200) {
+            release.error = !error.empty() ? error
+                : status == 404 ? "The launcher release isn't published yet (" + location + " not found)."
+                : "The server answered " + std::to_string(status) + ".";
+            logger::write(logger::LOG_LEVEL_DEBUG, logger::LOG_LABEL_UPDATE, "[CONTENT] launcher manifest %s: %s", location.c_str(), release.error.c_str());
+            return release;
+        }
+
+        rapidjson::Document doc;
+        doc.Parse(text.c_str(), text.size());
+        if (doc.HasParseError() || !doc.IsObject()) {
+            release.error = "launcher-manifest.json can't be read.";
+            return release;
+        }
+
+        release.version = json_string(doc, "version");
+        release.url = json_string(doc, "url");
+        release.sha256 = json_string(doc, "sha256");
+        release.minimum = json_string(doc, "minimum");
+
+        if (release.version.empty()) {
+            release.error = "launcher-manifest.json has no version.";
+            return release;
+        }
+        if (!is_remote(release.url)) {
+            release.error = "launcher-manifest.json has no http(s) download address.";
+            return release;
+        }
+        if (!is_hex_sha(release.sha256)) {
+            release.error = "launcher-manifest.json has no usable SHA-256.";
+            return release;
+        }
+
+        release.found = true;
+        release.available = compare_versions(release.version, codhq_version()) > 0;
+        logger::write(logger::LOG_LEVEL_INFO, logger::LOG_LABEL_UPDATE, "[CONTENT] launcher %s, our build %s, update %s",
+            release.version.c_str(), codhq_version().c_str(), release.available ? "offered" : "not needed");
+        return release;
+    }
+
     status check(bool full_verify, const progress_fn& progress, const std::atomic<bool>& cancel) {
         status result;
 
@@ -1037,9 +1108,10 @@ namespace content {
         }
 
         bool parsed = parse_manifest(text, location, result.data, result.error);
-        // CodHQ: the setup utility owns launcher updates and compares the installed exe with our own
-        // release, so a content manifest must never swap this exe for another build. Content below
-        // (client dll, support mod, Target Range) still updates from it.
+        // CodHQ: the content manifest never swaps this exe for another build. Our own release comes
+        // from check_launcher_update() instead (launcher-manifest.json, the same document the setup
+        // utility reads), so the page can offer it. Content below (client dll, support mod, Target
+        // Range) still updates from this manifest.
         result.launcher_update = false;
         if (!parsed)
             return result;
@@ -1324,6 +1396,98 @@ namespace content {
 
         fs::remove_all(temp, ec);
         logger::write(logger::LOG_LEVEL_INFO, logger::LOG_LABEL_UPDATE, "[CONTENT] launcher updated to %s", current.data.launcher_version.c_str());
+        return true;
+    }
+
+    bool install_launcher_update(const launcher_release& release, const progress_fn& progress, const std::atomic<bool>& cancel, std::string& error) {
+        if (!release.found || !release.available || !is_remote(release.url)) {
+            error = "No launcher update to install.";
+            return false;
+        }
+
+        const fs::path exe = launcher_exe();
+        fs::path fresh = exe;
+        fresh += ".new";
+        fs::path old = exe;
+        old += ".old";
+        std::error_code ec;
+        fs::remove(fresh, ec);
+
+        // the manifest carries no size, so the bar moves without a total
+        progress_meter meter(progress, "launcher", 0);
+        meter.set_file("Shield_Launcher.exe");
+
+        bool downloaded = false;
+        for (int attempt = 0; attempt < max_attempts && !downloaded; ++attempt) {
+            if (cancel) {
+                error = "Cancelled.";
+                return false;
+            }
+            if (attempt > 0 && !wait(1 << attempt, cancel)) {
+                error = "Cancelled.";
+                return false;
+            }
+
+            uint64_t have = fs::exists(fresh, ec) ? fs::file_size(fresh, ec) : 0;
+            if (ec) {
+                fs::remove(fresh, ec);
+                have = 0;
+            }
+
+            const uint64_t resumed = have;
+            std::ofstream out;
+            std::string fetch_error;
+            const int status = fetch(release.url, resumed, [&](int code) {
+                // a server that ignores the range sends it all again
+                const bool restart = code == 200 && resumed > 0;
+                if (code == 200 || code == 206) {
+                    out.open(fresh, std::ios::binary | (restart ? std::ios::trunc : std::ios::app));
+                    if (restart)
+                        meter.set_done(0);
+                }
+                return static_cast<bool>(out);
+            }, [&](const char* data, size_t size) {
+                out.write(data, static_cast<std::streamsize>(size));
+                meter.add(size);
+                return out.good() && !cancel;
+            }, fetch_error);
+            out.close();
+
+            if (cancel) {
+                error = "Cancelled.";
+                return false;
+            }
+            if (status != 200 && status != 206) {
+                error = !fetch_error.empty() ? fetch_error : "The server answered " + std::to_string(status) + ".";
+                logger::write(logger::LOG_LEVEL_WARN, logger::LOG_LABEL_UPDATE, "[CONTENT] launcher %s attempt %d: %s", release.url.c_str(), attempt + 1, error.c_str());
+                continue;
+            }
+
+            downloaded = fs::exists(fresh, ec) && hash_whole_file(fresh) == release.sha256;
+            if (!downloaded) {
+                error = "The downloaded launcher didn't match its checksum.";
+                logger::write(logger::LOG_LEVEL_WARN, logger::LOG_LABEL_UPDATE, "[CONTENT] launcher %s attempt %d: bad hash", release.url.c_str(), attempt + 1);
+                fs::remove(fresh, ec);
+            }
+        }
+        if (!downloaded)
+            return false;
+
+        // windows lets a running exe be renamed, so the old one steps aside for the new one
+        fs::remove(old, ec);
+        if (!MoveFileExW(exe.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            error = "Couldn't move the old launcher aside: " + system_error(GetLastError());
+            fs::remove(fresh, ec);
+            return false;
+        }
+        if (!MoveFileExW(fresh.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+            error = "Couldn't put the new launcher in place: " + system_error(GetLastError());
+            MoveFileExW(old.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING);
+            return false;
+        }
+
+        logger::write(logger::LOG_LEVEL_INFO, logger::LOG_LABEL_UPDATE, "[CONTENT] launcher updated to %s", release.version.c_str());
+        error.clear();
         return true;
     }
 
