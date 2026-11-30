@@ -3,7 +3,7 @@
 The launcher cannot update itself in this fork: `content_update.cpp` leaves its self-swap off, so
 `install.ps1` owns the binary. It reads one JSON document and compares it with the version the
 installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
-`codhq v1.1.4-codhq.2`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
+`codhq v1.1.4-codhq.3`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
 and `init.version` in the page.
 
 ## The manifest
@@ -12,8 +12,8 @@ and `init.version` in the page.
 
 ```json
 {
-  "version": "1.1.4-codhq.2",
-  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.2/Shield_Launcher.exe",
+  "version": "1.1.4-codhq.3",
+  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.3/Shield_Launcher.exe",
   "sha256": "<64 lowercase hex characters>",
   "minimum": "1.1.4"
 }
@@ -53,10 +53,10 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 `Shield_Launcher.exe` to the release for that tag. It never creates a tag, so the version in this
 repo has to be bumped and committed before the tag is pushed.
 
-To publish `v1.1.4-codhq.2`:
+To publish `v1.1.4-codhq.3`:
 
-1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to `1.1.4-codhq.2` and commit it.
-2. Push the commit, then `git tag v1.1.4-codhq.2 && git push origin v1.1.4-codhq.2`.
+1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to `1.1.4-codhq.3` and commit it.
+2. Push the commit, then `git tag v1.1.4-codhq.3 && git push origin v1.1.4-codhq.3`.
 3. Watch the **Release launcher** run create the release with both assets.
 
 Raise the tag's `minimum` by setting the repository variable `CODHQ_LAUNCHER_MINIMUM` (Settings ->
@@ -69,7 +69,7 @@ newer launcher, because a version below the minimum is installed even with Auto-
 ```powershell
 tools/build-launcher.ps1 -Configuration Release -Platform x64   # premake + MSBuild, then checks both exes
 tools/smoke-launcher.ps1                                        # runs the exe: product name and "codhq v<version>"
-tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.2 -Repository LarkTheStar/codhq-shield-launcher
+tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.3 -Repository LarkTheStar/codhq-shield-launcher
 ```
 
 `build-launcher.ps1` picks the premake action from the installed MSVC: VS 2026's v145 tools get
@@ -84,7 +84,7 @@ A Release build also copies both exes into the tracked tree the installer's pack
 build output and are meant to be committed with the build**, so `git status` shows them modified
 after every Release build. `tools/smoke-launcher.ps1` fails when a tracked copy is not byte-identical
 to `build/bin/x64/Release/`, so a stale one cannot be committed unnoticed. Attach both files to the
-release tagged `v1.1.4-codhq.2`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
+release tagged `v1.1.4-codhq.3`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
 the installer compares the exe's report with the manifest, so their drifting apart shows up as a
 repeated update prompt.
 
