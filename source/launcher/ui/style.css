@@ -62,16 +62,17 @@ svg {
   inset: 0;
 }
 
+/* both pictures cover the window: fitting one to the window's height left a bare band beside it,
+   because the classic picture is 700x600 and a launcher window is wider than it is tall */
 .art {
-  background: url("launcher.png") right center / auto 100% no-repeat;
+  background: url("launcher.png") right center / cover no-repeat;
   animation: drift 24s ease-in-out infinite alternate;
 }
 
-/* the classic picture is square with its own dark edges, so it keeps its height and sits centered */
 body[data-art="classic"] .art {
   background-image: url("launcher-classic.jpg");
   background-position: center;
-  background-size: auto 100%;
+  background-size: cover;
 }
 
 /* background picker: two pictures, the one in use with the orange frame */

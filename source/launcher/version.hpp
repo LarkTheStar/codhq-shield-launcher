@@ -14,4 +14,7 @@
 // codhq.5 adds the background picker: our own art or the classic Project BO4 picture, both built
 // into the exe and remembered in launcher-config.json. codhq.6 sizes the classic picture to the
 // window's height instead of covering it, which over-zoomed it in a maximized window.
-#define CODHQ_VERSION "1.1.4-codhq.6"
+// codhq.7 covers the window again (the height fit left a bare band beside the classic picture in a
+// window wider than 700x600) and turns lua.botsrandom into a Random bot skins switch in Client
+// settings, so the client's random bots setting can only be written as the 1 or 0 it reads.
+#define CODHQ_VERSION "1.1.4-codhq.7"

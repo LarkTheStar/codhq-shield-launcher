@@ -78,11 +78,13 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 repo has to be bumped and committed before the tag is pushed.
 
 `v1.1.4-codhq.6` is the latest published release (2026-11-30, run `46510100254`,
-`sha256:eaaab825…`, exe 1,664,000 bytes). `.5` added the background picker in the dock, which
-switches between our own art and the classic Project BO4 picture (both built into the exe, the
-choice kept in `launcher-config.json` under `launcher.background` as `operator` or `classic`); `.6`
-sizes that square picture to the window's height instead of covering it, because cover fit
-over-zoomed it in a maximized window. `.4` added the launcher's own update prompt, the
+`sha256:eaaab825…`, exe 1,664,000 bytes). `.7` (not published yet) covers the window with both
+pictures again, because `.6`'s height fit left a bare band beside the classic 700x600 picture in a
+window wider than it, and it renders `lua.botsrandom` in Client settings as a **Random bot skins**
+switch that writes only the 1 or 0 the client reads. `.5` added the background picker in the dock,
+which switches between our own art and the classic Project BO4 picture (both built into the exe,
+the choice kept in `launcher-config.json` under `launcher.background` as `operator` or `classic`).
+`.4` added the launcher's own update prompt, the
 `--launcher-update` test path and the title bar that keeps "Shield Launcher" at every window size.
 To publish the next one:
 

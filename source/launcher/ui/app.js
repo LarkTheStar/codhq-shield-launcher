@@ -123,6 +123,12 @@ function titleCase(key) {
   return key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase());
 }
 
+/* lua.botsrandom is Shield's random bots setting: 1 on, 0 off, and the client reads anything
+   else as off. It gets a switch here instead of a free number field, so it can only ever be
+   written as the 1 or 0 the client understands. */
+const BOT_SKINS_KEY = "lua.botsrandom";
+const isBotSkins = (entry) => entry.path.join(".") === BOT_SKINS_KEY;
+
 function renderSettings(entries) {
   settingsEntries = entries;
   const body = $("settings-body");
@@ -148,17 +154,25 @@ function renderSettings(entries) {
     row.className = "settings-row";
 
     const name = document.createElement("span");
-    name.className = "settings-key";
-    name.textContent = titleCase(key);
-    name.title = entry.path.join(".");
+    if (isBotSkins(entry)) {
+      name.className = "settings-label";
+      name.append("Random bot skins");
+      const hint = document.createElement("small");
+      hint.textContent = "Every bot gets its own outfit and camo (lua.botsrandom: 1 on, 0 off).";
+      name.append(hint);
+    } else {
+      name.className = "settings-key";
+      name.textContent = titleCase(key);
+      name.title = entry.path.join(".");
+    }
     row.append(name);
 
-    if (entry.type === "bool") {
+    if (entry.type === "bool" || isBotSkins(entry)) {
       const toggle = document.createElement("span");
       toggle.className = "toggle";
       const input = document.createElement("input");
       input.type = "checkbox";
-      input.checked = entry.value === "true";
+      input.checked = isBotSkins(entry) ? String(entry.value).trim() !== "0" : entry.value === "true";
       input.dataset.index = index;
       const sw = document.createElement("span");
       sw.className = "switch";
@@ -256,7 +270,7 @@ $("settings-form").addEventListener("submit", (event) => {
 
   const entries = settingsEntries.map((entry, index) => {
     const input = form.querySelector(`[data-index="${index}"]`);
-    const value = entry.type === "bool" ? String(input.checked) : input.value.trim();
+    const value = entry.type === "bool" ? String(input.checked) : isBotSkins(entry) ? (input.checked ? "1" : "0") : input.value.trim();
     return { path: entry.path, type: entry.type, value };
   });
   send({ action: "saveSettings", entries });
@@ -719,7 +733,7 @@ function onHostMessage(message) {
 // browser preview only: fakes what the C++ side answers
 const preview = {
   name: "Unknown Soldier",
-  config: { demonware: { ipv4: "78.157.42.107" }, identity: { name: "Unknown Soldier" } },
+  config: { demonware: { ipv4: "78.157.42.107" }, identity: { name: "Unknown Soldier" }, lua: { botsrandom: 1 } },
   background: "operator",
   mods: [
     { id: "T8ShieldSupport", name: "Shield Support (dev)", enabled: true, files: 358, size: 8412311, source: "T8ShieldSupport.zip", installedAt: "2026-11-20T18:04:00" },
