@@ -4,7 +4,7 @@ Two readers use one JSON document. The launcher itself reads it when it opens an
 available — Update now / Later** when it names a newer build (since `1.1.4-codhq.4`); `install.ps1`
 reads the same document for a fresh install and for the setup utility's Update. Both compare it with
 the version the installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
-`codhq v1.1.4-codhq.5`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
+`codhq v1.1.4-codhq.6`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
 and `init.version` in the page. They never race on the exe: the launcher asks before a game starts
 and the utility runs while the launcher is closed.
 
@@ -14,8 +14,8 @@ and the utility runs while the launcher is closed.
 
 ```json
 {
-  "version": "1.1.4-codhq.5",
-  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.5/Shield_Launcher.exe",
+  "version": "1.1.4-codhq.6",
+  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.6/Shield_Launcher.exe",
   "sha256": "<64 lowercase hex characters>",
   "minimum": "1.1.4"
 }
@@ -77,12 +77,13 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 `Shield_Launcher.exe` to the release for that tag. It never creates a tag, so the version in this
 repo has to be bumped and committed before the tag is pushed.
 
-`v1.1.4-codhq.5` is the latest published release (2026-11-30, run `46507951881`,
-`sha256:cca3f217…`, exe 1,664,000 bytes): it adds the background picker in the
-dock, which switches between our own art and the classic Project BO4 picture (both built into the
-exe, the choice kept in `launcher-config.json` under `launcher.background` as `operator` or
-`classic`). `.4` added the launcher's own update prompt, the `--launcher-update` test path and the
-title bar that keeps "Shield Launcher" at every window size.
+`v1.1.4-codhq.6` is the latest published release (2026-11-30, run `46510100254`,
+`sha256:eaaab825…`, exe 1,664,000 bytes). `.5` added the background picker in the dock, which
+switches between our own art and the classic Project BO4 picture (both built into the exe, the
+choice kept in `launcher-config.json` under `launcher.background` as `operator` or `classic`); `.6`
+sizes that square picture to the window's height instead of covering it, because cover fit
+over-zoomed it in a maximized window. `.4` added the launcher's own update prompt, the
+`--launcher-update` test path and the title bar that keeps "Shield Launcher" at every window size.
 To publish the next one:
 
 1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to the new `1.1.4-codhq.<n>` and commit it.
@@ -99,7 +100,7 @@ newer launcher, because a version below the minimum is installed even with Auto-
 ```powershell
 tools/build-launcher.ps1 -Configuration Release -Platform x64   # premake + MSBuild, then checks both exes
 tools/smoke-launcher.ps1                                        # runs the exe: product name and "codhq v<version>"
-tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.5 -Repository LarkTheStar/codhq-shield-launcher
+tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.6 -Repository LarkTheStar/codhq-shield-launcher
 ```
 
 `build-launcher.ps1` picks the premake action from the installed MSVC: VS 2026's v145 tools get
@@ -114,7 +115,7 @@ A Release build also copies both exes into the tracked tree the installer's pack
 build output and are meant to be committed with the build**, so `git status` shows them modified
 after every Release build. `tools/smoke-launcher.ps1` fails when a tracked copy is not byte-identical
 to `build/bin/x64/Release/`, so a stale one cannot be committed unnoticed. Attach both files to the
-release tagged `v1.1.4-codhq.5`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
+release tagged `v1.1.4-codhq.6`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
 the installer compares the exe's report with the manifest, so their drifting apart shows up as a
 repeated update prompt.
 
