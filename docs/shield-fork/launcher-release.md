@@ -77,11 +77,12 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 `Shield_Launcher.exe` to the release for that tag. It never creates a tag, so the version in this
 repo has to be bumped and committed before the tag is pushed.
 
-`v1.1.4-codhq.3` is the latest published release. This tree is `1.1.4-codhq.4`, which adds the
-launcher's own update prompt and is not published yet. To publish it:
+`v1.1.4-codhq.4` is the latest published release (2026-11-30, run `46500368467`): it adds the
+launcher's own update prompt and the title bar that keeps "Shield Launcher" at every window size.
+To publish the next one:
 
-1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to `1.1.4-codhq.4` (already done here) and commit it.
-2. Push the commit, then `git tag v1.1.4-codhq.4 && git push origin v1.1.4-codhq.4`.
+1. Set `CODHQ_VERSION` in `source/launcher/version.hpp` to the new `1.1.4-codhq.<n>` and commit it.
+2. Push the commit, then `git tag v1.1.4-codhq.<n> && git push origin v1.1.4-codhq.<n>`.
 3. Watch the **Release launcher** run create the release with both assets.
 
 Raise the tag's `minimum` by setting the repository variable `CODHQ_LAUNCHER_MINIMUM` (Settings ->
