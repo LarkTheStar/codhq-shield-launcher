@@ -4,7 +4,7 @@ Two readers use one JSON document. The launcher itself reads it when it opens an
 available — Update now / Later** when it names a newer build (since `1.1.4-codhq.4`); `install.ps1`
 reads the same document for a fresh install and for the setup utility's Update. Both compare it with
 the version the installed exe prints (`Shield_Launcher.exe --version` -> `codhq v<version>`, e.g.
-`codhq v1.1.4-codhq.7`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
+`codhq v1.1.4-codhq.8`); the same line is the first line of `content-sync.log` from `--check`/`--sync`
 and `init.version` in the page. They never race on the exe: the launcher asks before a game starts
 and the utility runs while the launcher is closed.
 
@@ -14,8 +14,8 @@ and the utility runs while the launcher is closed.
 
 ```json
 {
-  "version": "1.1.4-codhq.7",
-  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.7/Shield_Launcher.exe",
+  "version": "1.1.4-codhq.8",
+  "url": "https://github.com/LarkTheStar/codhq-shield-launcher/releases/download/v1.1.4-codhq.8/Shield_Launcher.exe",
   "sha256": "<64 lowercase hex characters>",
   "minimum": "1.1.4"
 }
@@ -55,6 +55,11 @@ also with content checks off — and `install_launcher_update()` does the swap:
 - it offers the update when `compare_versions(version, CODHQ_VERSION) > 0`; an older or equal
   version, a missing manifest, an unreachable server or a manifest without `url`/`sha256` is only a
   debug log line, and nothing is offered or installed;
+- the manifest fetch and the exe download try WinHTTP first and, when WinHTTP gets no answer at all,
+  fetch the same address through WinINet (`wininet.dll`, the browser's stack); the release check gives
+  up in seconds (5/5/5/12 s, two attempts, against the content download's four) instead of sitting at
+  "Downloading…", the prompt shows a percentage from the response's `Content-Length`, and
+  `CODHQ_LAUNCHER_NO_WINHTTP=1` forces the fallback where WinHTTP already works;
 - `Update now` downloads the exe to `Shield_Launcher.exe.new`, refuses it unless its SHA-256 matches
   the manifest, renames the running exe to `Shield_Launcher.exe.old`, moves the new one in and
   restarts itself (`--updated`); the next start deletes `.old`;
@@ -77,8 +82,11 @@ Release x64, writes `launcher-manifest.json` with `tools/make-launcher-manifest.
 `Shield_Launcher.exe` to the release for that tag. It never creates a tag, so the version in this
 repo has to be bumped and committed before the tag is pushed.
 
-`v1.1.4-codhq.7` is the latest published release (2026-12-01, run `46607366826`,
-`sha256:85afa287…`, exe 1,665,024 bytes). It covers the window with both pictures again, because
+`v1.1.4-codhq.8` is the latest published release (2026-12-01, run `46668813765`,
+`sha256:42561da0…`, exe 1,669,632 bytes). It hardens the launcher's own update so a machine whose
+WinHTTP is filtered is not left at "Downloading…": the fallback and the shorter session above are
+what a .7 user's copy needs in order to reach this release at all. `v1.1.4-codhq.7` covers the
+window with both pictures again, because
 `.6`'s height fit left a bare band beside the classic 700x600 picture in a window wider than it,
 keeps the chips on one line and the dock inside the 1000x620 minimum window, and renders
 `lua.botsrandom` in Client settings as a **Random bot skins** switch that writes only the 1 or 0
@@ -103,7 +111,7 @@ newer launcher, because a version below the minimum is installed even with Auto-
 ```powershell
 tools/build-launcher.ps1 -Configuration Release -Platform x64   # premake + MSBuild, then checks both exes
 tools/smoke-launcher.ps1                                        # runs the exe: product name and "codhq v<version>"
-tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.7 -Repository LarkTheStar/codhq-shield-launcher
+tools/make-launcher-manifest.ps1 -Tag v1.1.4-codhq.8 -Repository LarkTheStar/codhq-shield-launcher
 ```
 
 `build-launcher.ps1` picks the premake action from the installed MSVC: VS 2026's v145 tools get
@@ -118,7 +126,7 @@ A Release build also copies both exes into the tracked tree the installer's pack
 build output and are meant to be committed with the build**, so `git status` shows them modified
 after every Release build. `tools/smoke-launcher.ps1` fails when a tracked copy is not byte-identical
 to `build/bin/x64/Release/`, so a stale one cannot be committed unnoticed. Attach both files to the
-release tagged `v1.1.4-codhq.7`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
+release tagged `v1.1.4-codhq.8`. Keep the tag, `CODHQ_VERSION` and the manifest's `version` equal -
 the installer compares the exe's report with the manifest, so their drifting apart shows up as a
 repeated update prompt.
 
