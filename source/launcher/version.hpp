@@ -17,4 +17,8 @@
 // codhq.7 covers the window again (the height fit left a bare band beside the classic picture in a
 // window wider than 700x600) and turns lua.botsrandom into a Random bot skins switch in Client
 // settings, so the client's random bots setting can only be written as the 1 or 0 it reads.
-#define CODHQ_VERSION "1.1.4-codhq.7"
+// codhq.8 hardens the launcher's own update: a machine whose WinHTTP is filtered used to sit at
+// "Downloading..." until every attempt timed out, so the release check now gives up in seconds, the
+// download falls back to WinINet (a different stack, the browser's) when WinHTTP gets no answer, and
+// the prompt shows a percentage from the response's own length instead of a silent label.
+#define CODHQ_VERSION "1.1.4-codhq.8"

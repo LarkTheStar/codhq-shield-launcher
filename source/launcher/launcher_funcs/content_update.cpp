@@ -6,8 +6,10 @@
 #include "debugging/serverlog.hpp"
 #include <bcrypt.h>
 #include <winhttp.h>
+#include <wininet.h>
 #include <zlib.h>
 #pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "wininet.lib")
 
 namespace fs = std::filesystem;
 
@@ -17,6 +19,9 @@ namespace content {
         constexpr const char* default_manifest_url = "none";
         constexpr int supported_schema = 1;
         constexpr int max_attempts = 4;
+        // the launcher's own release is 1.6 MB: two tries are enough before the WinINet fallback and
+        // the error, so a filtered WinHTTP is reported in seconds instead of minutes of "Downloading..."
+        constexpr int launcher_attempts = 2;
         constexpr size_t io_chunk = 1 << 20;
 
         // utf-8 manifest paths to windows paths
@@ -135,17 +140,22 @@ namespace content {
             return location.rfind("http://", 0) == 0 || location.rfind("https://", 0) == 0;
         }
 
-        HINTERNET http_session() {
-            static HINTERNET session = [] {
-                std::wstring agent = L"ShieldLauncher/" + widen(LAUNCHER_VERSION);
-                HINTERNET handle = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-                if (!handle)
-                    handle = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-                if (handle)
-                    WinHttpSetTimeouts(handle, 15000, 15000, 30000, 60000);
-                return handle;
-            }();
-            return session;
+        HINTERNET open_http_session(int resolve, int connect, int send, int receive) {
+            std::wstring agent = L"ShieldLauncher/" + widen(LAUNCHER_VERSION);
+            HINTERNET handle = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+            if (!handle)
+                handle = WinHttpOpen(agent.c_str(), WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+            if (handle)
+                WinHttpSetTimeouts(handle, resolve, connect, send, receive);
+            return handle;
+        }
+
+        // a second, impatient session for the launcher's own small release: a transport that answers
+        // nothing is given up in seconds, so the prompt reports it instead of looking stuck
+        HINTERNET http_session(bool quick) {
+            static HINTERNET normal = open_http_session(15000, 15000, 30000, 60000);
+            static HINTERNET fast = open_http_session(5000, 5000, 5000, 12000);
+            return quick ? fast : normal;
         }
 
         struct handle_closer {
@@ -153,9 +163,26 @@ namespace content {
             ~handle_closer() { if (handle) WinHttpCloseHandle(handle); }
         };
 
+        struct inet_closer {
+            HINTERNET handle;
+            ~inet_closer() { if (handle) InternetCloseHandle(handle); }
+        };
+
+        // testing: CODHQ_LAUNCHER_NO_WINHTTP=1 skips WinHTTP, so the WinINet fallback below can be
+        // exercised on a machine whose WinHTTP is fine (with launcher-url.txt and --launcher-update)
+        bool winhttp_skipped() {
+            static bool skipped = [] {
+                wchar_t value[8] = {};
+                DWORD size = GetEnvironmentVariableW(L"CODHQ_LAUNCHER_NO_WINHTTP", value, 8);
+                return size == 1 && value[0] == L'1';
+            }();
+            return skipped;
+        }
+
         // begin gets the status once the headers are in (false stops), sink each piece of the body; returns the status, 0 on a failure
-        int fetch(const std::string& location, uint64_t offset, const std::function<bool(int)>& begin,
-            const std::function<bool(const char*, size_t)>& sink, std::string& error) {
+        int fetch_winhttp(const std::string& location, uint64_t offset, const std::function<bool(int)>& begin,
+            const std::function<bool(const char*, size_t)>& sink, std::string& error, bool quick,
+            const std::function<void(uint64_t)>& on_length) {
             if (!is_remote(location)) {
                 fs::path path = from_utf8(location);
                 std::ifstream file(path, std::ios::binary);
@@ -187,7 +214,7 @@ namespace content {
             path.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
             bool secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
 
-            HINTERNET session = http_session();
+            HINTERNET session = http_session(quick);
             if (!session) {
                 error = "Couldn't start WinHTTP: " + system_error(GetLastError());
                 return 0;
@@ -216,6 +243,16 @@ namespace content {
             if (!begin(static_cast<int>(status)) || (status != 200 && status != 206))
                 return static_cast<int>(status);
 
+            // the launcher manifest carries no size: the response's own length is passed on, so the
+            // update prompt shows a percentage instead of an endless "Downloading..."
+            if (on_length && status == 200) {
+                DWORD total = 0;
+                DWORD size = sizeof(total);
+                if (WinHttpQueryHeaders(request.handle, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER,
+                        WINHTTP_HEADER_NAME_BY_INDEX, &total, &size, WINHTTP_NO_HEADER_INDEX) && total > 0)
+                    on_length(total);
+            }
+
             std::vector<char> buffer(64 * 1024);
             for (;;) {
                 DWORD read = 0;
@@ -229,6 +266,96 @@ namespace content {
                     break;
             }
             return static_cast<int>(status);
+        }
+
+        // the same file through WinINet: another stack (wininet.dll, the one the browser uses), for a
+        // machine where WinHTTP is filtered, proxied or otherwise cut off from the release host. It
+        // always starts at the top, so the caller's begin() sees a 200 and starts the file again.
+        int fetch_wininet(const std::string& location, const std::function<bool(int)>& begin,
+            const std::function<bool(const char*, size_t)>& sink, std::string& error,
+            const std::function<void(uint64_t)>& on_length, bool quick) {
+            std::wstring agent = L"ShieldLauncher/" + widen(LAUNCHER_VERSION);
+            inet_closer session{ InternetOpenW(agent.c_str(), INTERNET_OPEN_TYPE_PRECONFIG, nullptr, nullptr, 0) };
+            if (!session.handle) {
+                error = "WinINet couldn't start: " + system_error(GetLastError());
+                return 0;
+            }
+
+            DWORD timeout = quick ? 5000 : 15000;
+            InternetSetOptionW(session.handle, INTERNET_OPTION_CONNECT_TIMEOUT, &timeout, sizeof(timeout));
+            InternetSetOptionW(session.handle, INTERNET_OPTION_SEND_TIMEOUT, &timeout, sizeof(timeout));
+            InternetSetOptionW(session.handle, INTERNET_OPTION_RECEIVE_TIMEOUT, &timeout, sizeof(timeout));
+
+            std::wstring url = widen(location);
+            inet_closer request{ InternetOpenUrlW(session.handle, url.c_str(), nullptr, 0,
+                INTERNET_FLAG_RELOAD | INTERNET_FLAG_NO_CACHE_WRITE | INTERNET_FLAG_NO_UI, 0) };
+            if (!request.handle) {
+                error = "WinINet couldn't connect: " + system_error(GetLastError());
+                return 0;
+            }
+
+            DWORD status = 0;
+            DWORD length = sizeof(status);
+            HttpQueryInfoW(request.handle, HTTP_QUERY_STATUS_CODE | HTTP_QUERY_FLAG_NUMBER, &status, &length, nullptr);
+            if (!begin(static_cast<int>(status)) || status != 200) {
+                error.clear();
+                return static_cast<int>(status);
+            }
+
+            if (on_length) {
+                DWORD total = 0;
+                DWORD size = sizeof(total);
+                if (HttpQueryInfoW(request.handle, HTTP_QUERY_CONTENT_LENGTH | HTTP_QUERY_FLAG_NUMBER, &total, &size, nullptr) && total > 0)
+                    on_length(total);
+            }
+
+            std::vector<char> buffer(64 * 1024);
+            for (;;) {
+                DWORD read = 0;
+                if (!InternetReadFile(request.handle, buffer.data(), static_cast<DWORD>(buffer.size()), &read)) {
+                    error = "WinINet download interrupted: " + system_error(GetLastError());
+                    return 0;
+                }
+                if (read == 0)
+                    break;
+                if (!sink(buffer.data(), read))
+                    break;
+            }
+            error.clear();
+            return static_cast<int>(status);
+        }
+
+        // WinHTTP first; when it gets no answer at all (status 0) the same URL through WinINet. A
+        // resume is left to the next attempt, which starts the file from the top again.
+        int fetch(const std::string& location, uint64_t offset, const std::function<bool(int)>& begin,
+            const std::function<bool(const char*, size_t)>& sink, std::string& error, bool quick = false,
+            const std::function<void(uint64_t)>& on_length = nullptr) {
+            if (!is_remote(location))
+                return fetch_winhttp(location, offset, begin, sink, error, quick, on_length);
+
+            if (!winhttp_skipped()) {
+                const int status = fetch_winhttp(location, offset, begin, sink, error, quick, on_length);
+                if (status != 0 || offset != 0)
+                    return status;
+
+                logger::write(logger::LOG_LEVEL_WARN, logger::LOG_LABEL_UPDATE, "[CONTENT] %s: %s, trying WinINet",
+                    location.c_str(), error.c_str());
+                const std::string winhttp_error = error;
+                std::string inet_error;
+                const int fallback = fetch_wininet(location, begin, sink, inet_error, on_length, quick);
+                if (fallback != 0) {
+                    logger::write(logger::LOG_LEVEL_INFO, logger::LOG_LABEL_UPDATE, "[CONTENT] %s: WinINet answered %d",
+                        location.c_str(), fallback);
+                    return fallback;
+                }
+                error = winhttp_error + " WinINet: " + inet_error;
+                return 0;
+            }
+
+            const int status = fetch_wininet(location, begin, sink, error, on_length, quick);
+            logger::write(logger::LOG_LEVEL_INFO, logger::LOG_LABEL_UPDATE, "[CONTENT] %s: WinINet answered %d",
+                location.c_str(), status);
+            return status;
         }
 
         bool fetch_text(const std::string& location, std::string& text, std::string& error) {
@@ -758,6 +885,11 @@ namespace content {
                 send(false);
             }
 
+            void set_total(uint64_t total) {
+                info.total = total;
+                send(true);
+            }
+
             void add(uint64_t bytes) {
                 info.done += bytes;
                 window_bytes += bytes;
@@ -830,11 +962,16 @@ namespace content {
                 if (have < piece.size) {
                     meter.set_done(done_before + have);
                     std::ofstream out;
+                    bool opened = false;
                     std::string fetch_error;
                     int status = fetch(url, have, [&](int code) {
-                        // a server that ignores the range sends it all again
-                        bool restart = code == 200 && have > 0;
+                        // a server that ignores the range sends it all again, and so does the second
+                        // transport (the WinINet fallback starts the file over)
+                        bool restart = code == 200 && (have > 0 || opened);
+                        opened = true;
                         if (code == 200 || code == 206) {
+                            out.close();
+                            out.clear();
                             out.open(dest, std::ios::binary | (restart ? std::ios::trunc : std::ios::app));
                             if (restart) {
                                 have = 0;
@@ -1045,7 +1182,7 @@ namespace content {
         const int status = fetch(location, 0, [](int) { return true; }, [&](const char* data, size_t size) {
             text.append(data, size);
             return text.size() < (1u << 20); // the manifest is a few hundred bytes
-        }, error);
+        }, error, true);
         if (status != 200) {
             release.error = !error.empty() ? error
                 : status == 404 ? "The launcher release isn't published yet (" + location + " not found)."
@@ -1413,12 +1550,12 @@ namespace content {
         std::error_code ec;
         fs::remove(fresh, ec);
 
-        // the manifest carries no size, so the bar moves without a total
+        // the size comes from the response's own length, so the bar has a total to move against
         progress_meter meter(progress, "launcher", 0);
         meter.set_file("Shield_Launcher.exe");
 
         bool downloaded = false;
-        for (int attempt = 0; attempt < max_attempts && !downloaded; ++attempt) {
+        for (int attempt = 0; attempt < launcher_attempts && !downloaded; ++attempt) {
             if (cancel) {
                 error = "Cancelled.";
                 return false;
@@ -1436,11 +1573,15 @@ namespace content {
 
             const uint64_t resumed = have;
             std::ofstream out;
+            bool opened = false;
             std::string fetch_error;
             const int status = fetch(release.url, resumed, [&](int code) {
-                // a server that ignores the range sends it all again
-                const bool restart = code == 200 && resumed > 0;
+                // a server that ignores the range sends it all again, and so does the WinINet fallback
+                const bool restart = code == 200 && (resumed > 0 || opened);
+                opened = true;
                 if (code == 200 || code == 206) {
+                    out.close();
+                    out.clear();
                     out.open(fresh, std::ios::binary | (restart ? std::ios::trunc : std::ios::app));
                     if (restart)
                         meter.set_done(0);
@@ -1450,7 +1591,7 @@ namespace content {
                 out.write(data, static_cast<std::streamsize>(size));
                 meter.add(size);
                 return out.good() && !cancel;
-            }, fetch_error);
+            }, fetch_error, true, [&](uint64_t total) { meter.set_total(total); });
             out.close();
 
             if (cancel) {
